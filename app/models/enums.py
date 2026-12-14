@@ -1,0 +1,36 @@
+from enum import Enum
+
+
+class Role(str, Enum):
+    ADMIN = "ADMIN"
+    PROFESSOR = "PROFESSOR"
+    STUDENT = "STUDENT"
+
+
+class AttendanceStatus(str, Enum):
+    PRESENT = "PRESENT"
+    ABSENT = "ABSENT"
+    LATE = "LATE"
+
+
+class SessionStatus(str, Enum):
+    SCHEDULED = "SCHEDULED"
+    ACTIVE = "ACTIVE"
+    CLOSED = "CLOSED"
+    CANCELLED = "CANCELLED"
+
+
+class JustificationStatus(str, Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+class NotificationType(str, Enum):
+    ATTENDANCE_PRESENT = "ATTENDANCE_PRESENT"
+    ATTENDANCE_ABSENT = "ATTENDANCE_ABSENT"
+    ATTENDANCE_LATE = "ATTENDANCE_LATE"
+    JUSTIFICATION_SUBMITTED = "JUSTIFICATION_SUBMITTED"
+    JUSTIFICATION_APPROVED = "JUSTIFICATION_APPROVED"
+    JUSTIFICATION_REJECTED = "JUSTIFICATION_REJECTED"
+    SYSTEM = "SYSTEM"

@@ -100,10 +100,26 @@ class AcademicService:
             raise ConflictError("Cannot assign an inactive professor")
         return professor
 
-    def create_course(self, payload: CourseCreate) -> Course:
+    def professor_for_user(self, user: User) -> Professor:
+        professor = self.professors.get_by_user_id(user.id)
+        if professor is None:
+            raise NotFoundError("Professor profile not found")
+        return professor
+
+    def create_course(self, payload: CourseCreate, user: User) -> Course:
+        if user.role == Role.ADMIN:
+            professor = self._validate_professor(payload.professor_id)
+        elif user.role == Role.PROFESSOR:
+            professor = self.professor_for_user(user)
+            if payload.professor_id is not None and payload.professor_id != professor.id:
+                raise ForbiddenError(
+                    "Professors cannot create courses for another professor"
+                )
+        else:
+            raise ForbiddenError("Insufficient role permissions")
+
         if self.courses.get_by_code(payload.code) is not None:
             raise ConflictError("A course with this code already exists")
-        professor = self._validate_professor(payload.professor_id)
         course = Course(
             code=payload.code.strip().upper(),
             name=payload.name.strip(),
@@ -116,7 +132,13 @@ class AcademicService:
         self.db.commit()
         return self.get_course(course.id)
 
-    def update_course(self, course: Course, payload: CourseUpdate) -> Course:
+    def update_course(
+        self, course_id: int, payload: CourseUpdate, user: User
+    ) -> Course:
+        course = self.course_for_manager(course_id, user)
+        if user.role == Role.PROFESSOR and "professor_id" in payload.model_fields_set:
+            raise ForbiddenError("Only administrators can assign a professor")
+
         data = payload.model_dump(exclude_unset=True)
         if "code" in data and data["code"] is not None:
             new_code = data["code"].strip().upper()
@@ -147,15 +169,21 @@ class AcademicService:
         self.courses.delete(course)
         self.db.commit()
 
-    def course_for_user(self, course_id: int, user: User) -> Course:
+    def course_for_manager(self, course_id: int, user: User) -> Course:
         course = self.get_course(course_id)
         if user.role == Role.ADMIN:
             return course
         if user.role == Role.PROFESSOR:
-            professor = self.professors.get_by_user_id(user.id)
-            if professor is None or course.professor_id != professor.id:
+            professor = self.professor_for_user(user)
+            if course.professor_id != professor.id:
                 raise ForbiddenError("You are not assigned to this course")
             return course
+        raise ForbiddenError("Insufficient role permissions")
+
+    def course_for_user(self, course_id: int, user: User) -> Course:
+        if user.role in (Role.ADMIN, Role.PROFESSOR):
+            return self.course_for_manager(course_id, user)
+        course = self.get_course(course_id)
         student = self.students.get_by_user_id(user.id)
         if student is None or not self.enrollments.exists(student.id, course.id):
             raise ForbiddenError("You are not enrolled in this course")

@@ -30,27 +30,6 @@ def test_cors_configuration(client):
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
 
 
-def test_ai_endpoint_is_disabled(client, admin_headers):
-    payload = {
-        "detection_id": "det-123",
-        "student_number": "STU-001",
-        "session_id": 1,
-        "confidence": 0.98,
-        "detected_at": "2026-01-01T10:00:00Z",
-        "source": "external-ai",
-    }
-    response = client.post(f"{API}/ai/face-detection", json=payload)
-    assert response.status_code == 503
-    assert response.json()["detail"] == "AI integration is disabled"
-
-    with_key = client.post(
-        f"{API}/ai/face-detection",
-        json=payload,
-        headers={"X-AI-API-Key": "any-key"},
-    )
-    assert with_key.status_code == 503
-
-
 def test_professor_and_student_course_lists(
     client,
     admin_headers,

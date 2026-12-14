@@ -6,7 +6,7 @@ PostgreSQL, SQLAlchemy, Alembic, Pydantic, JWT and Argon2.
 The platform has three roles:
 
 - **ADMIN**: manages accounts, academic groups, courses, assignments, enrollments, and system statistics.
-- **PROFESSOR**: manages attendance sessions and manual attendance for assigned courses, and reviews justifications.
+- **PROFESSOR**: creates and updates own courses, manages attendance sessions and manual attendance for assigned courses, and reviews justifications.
 - **STUDENT**: consults only personal attendance data, submits absence justifications, and manages personal notifications.
 
 Facial recognition is intentionally **not implemented**. The project contains only its
@@ -189,7 +189,10 @@ Responsibility boundaries:
 | Capability | Admin | Professor | Student |
 | --- | :---: | :---: | :---: |
 | Manage all accounts | yes | no | no |
-| Manage groups and courses | yes | no | no |
+| Manage academic groups | yes | no | no |
+| Create courses | any course | own courses | no |
+| Update courses | any course | own courses | no |
+| Delete courses | yes | no | no |
 | Assign professors and enroll students | yes | no | no |
 | View assigned courses | all | assigned | enrolled |
 | View course roster | any course | assigned only | no |
@@ -199,7 +202,7 @@ Responsibility boundaries:
 | Submit justifications | no | no | own records |
 | Review justifications | view all | assigned courses | no |
 | Notifications | own | own | own |
-| AI placeholder | disabled | disabled | disabled |
+| AI placeholder | no | assigned active sessions only | no |
 
 The role stored in a JWT is never trusted. Every request reloads the user from the
 database and checks `is_active` and the current role.
@@ -297,12 +300,20 @@ Prepared components:
 - `app/ai/schemas/face_detection.py`: detection event and verification schemas.
 - `app/ai/services/face_recognition_service.py`: integration boundary. It performs no
   detection and never marks attendance.
-- `POST /api/v1/ai/face-detection`: disabled placeholder returning `503` by default.
+- `POST /api/v1/ai/face-detection`: JWT-protected placeholder returning `503` by default.
 
-Safety rules:
+Access and safety rules:
 
-- Detection is disabled unless `AI_INTEGRATION_ENABLED=true` and an API key is configured.
+- Only authenticated professors may call the endpoint. Admin and student tokens receive
+  `403`, missing or invalid tokens receive `401`.
+- The professor must be assigned to the course of the attendance session, and the
+  session must belong to that course.
+- Detection is accepted only while the attendance session is `ACTIVE`; scheduled,
+  closed and cancelled sessions are rejected with `400`.
+- Detection is disabled unless `AI_INTEGRATION_ENABLED=true`.
 - Even when enabled, no provider is installed, so the service returns `503`.
+- `AI_INTEGRATION_API_KEY` is reserved for a future provider credential; it is not an
+  endpoint authentication mechanism.
 - No attendance is marked automatically without a real verified detection source.
 - The future AI component must not write to the database directly. It must call a
   controlled attendance service.
@@ -532,15 +543,15 @@ The role is immutable.
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| POST | `/courses` | admin | Create course |
-| GET | `/courses` | admin | List/search/filter/paginate courses |
+| POST | `/courses` | admin, professor | Create course; professors always own the created course |
+| GET | `/courses` | admin | List/search/filter/paginate all courses |
 | GET | `/courses/mine` | authenticated | Own courses based on role |
 | GET | `/courses/{course_id}` | admin, assigned professor, enrolled student | Course details |
-| PATCH | `/courses/{course_id}` | admin | Update course |
+| PATCH | `/courses/{course_id}` | admin, assigned professor | Update course; professor assignment is admin-only |
 | DELETE | `/courses/{course_id}` | admin | Delete course without sessions |
 | PATCH | `/courses/{course_id}/professor` | admin | Assign/unassign professor |
 | GET | `/courses/{course_id}/students` | admin, assigned professor | Course roster |
-| GET | `/courses/{course_id}/enrollments` | admin | List enrollments |
+| GET | `/courses/{course_id}/enrollments` | admin, assigned professor | List enrollments |
 | POST | `/courses/{course_id}/enrollments` | admin | Enroll student |
 | DELETE | `/courses/{course_id}/enrollments/{student_id}` | admin | Unenroll student |
 
@@ -605,7 +616,7 @@ Multipart submit fields:
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| POST | `/ai/face-detection` | disabled | Reserved future detection endpoint, returns `503` |
+| POST | `/ai/face-detection` | assigned professor | Reserved detection endpoint for an active session; returns `503` while disabled |
 
 ### Health
 

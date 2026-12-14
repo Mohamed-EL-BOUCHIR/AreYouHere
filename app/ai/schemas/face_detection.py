@@ -8,6 +8,7 @@ class FaceDetectionEvent(BaseModel):
     detection_id: str = Field(min_length=1, max_length=100)
     student_number: str = Field(min_length=2, max_length=50)
     session_id: int = Field(gt=0)
+    course_id: int | None = Field(default=None, gt=0)
     confidence: float = Field(ge=0.0, le=1.0)
     detected_at: datetime
     source: str = Field(min_length=1, max_length=100)

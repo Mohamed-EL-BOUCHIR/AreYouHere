@@ -1,34 +1,50 @@
-import secrets
-
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
 from app.ai.schemas.face_detection import FaceDetectionEvent, FaceDetectionResponse
 from app.ai.services.face_recognition_service import FaceRecognitionService
-from app.core.config import settings
-from app.utils.exceptions import AIServiceDisabledError, UnauthorizedError
+from app.database.connection import get_db
+from app.dependencies.authorization import get_current_professor
+from app.models.professor import Professor
+from app.services.attendance_service import AttendanceService
+from app.utils.exceptions import BadRequestError
 
 router = APIRouter(prefix="/ai", tags=["AI Integration (disabled)"])
 
 
-def require_ai_key(x_ai_api_key: str | None = Header(default=None)) -> None:
-    if not settings.AI_INTEGRATION_ENABLED:
-        raise AIServiceDisabledError("AI integration is disabled")
-    expected = settings.AI_INTEGRATION_API_KEY or ""
-    if not x_ai_api_key or not secrets.compare_digest(x_ai_api_key, expected):
-        raise UnauthorizedError("Invalid AI integration API key")
+def authorize_face_detection(
+    event: FaceDetectionEvent,
+    professor: Professor = Depends(get_current_professor),
+    db: Session = Depends(get_db),
+) -> None:
+    session = AttendanceService(db).session_for_face_detection(
+        professor, event.session_id
+    )
+    if event.course_id is not None and event.course_id != session.course_id:
+        raise BadRequestError(
+            "Detection course does not match the attendance session"
+        )
 
 
 @router.post(
     "/face-detection",
     response_model=FaceDetectionResponse,
-    summary="Receive a facial recognition detection (disabled)",
+    summary="Receive a facial recognition detection (professors only)",
     description=(
-        "Reserved integration endpoint for a future external facial recognition "
-        "provider. It is disabled by default, performs no detection, and never marks "
-        "attendance automatically. Enable AI_INTEGRATION_ENABLED only after a verified "
-        "provider and strict privacy controls are in place."
+        "Reserved integration endpoint for a future facial recognition provider. "
+        "Access is limited to authenticated professors assigned to the course of the "
+        "attendance session. The session must be active and belongs to that course. "
+        "No recognition is performed and attendance is never marked automatically. "
+        "While AI_INTEGRATION_ENABLED is false, the endpoint returns 503."
     ),
-    dependencies=[Depends(require_ai_key)],
+    responses={
+        400: {"description": "Session is not active or course mismatch"},
+        401: {"description": "Missing or invalid authentication token"},
+        403: {"description": "Professor role required or course not assigned"},
+        404: {"description": "Attendance session not found"},
+        503: {"description": "AI integration is disabled or not configured"},
+    },
+    dependencies=[Depends(authorize_face_detection)],
 )
 async def receive_face_detection(event: FaceDetectionEvent) -> FaceDetectionResponse:
     return await FaceRecognitionService().process_detection(event)

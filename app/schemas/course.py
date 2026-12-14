@@ -11,7 +11,14 @@ class CourseCreate(ORMModel):
     description: str | None = Field(default=None, max_length=1000)
     credits: int = Field(default=0, ge=0, le=60)
     is_active: bool = True
-    professor_id: int | None = None
+    professor_id: int | None = Field(
+        default=None,
+        gt=0,
+        description=(
+            "Administrators may assign any professor. For professor callers this must "
+            "be omitted or match the authenticated professor."
+        ),
+    )
 
 
 class CourseUpdate(ORMModel):
@@ -20,7 +27,11 @@ class CourseUpdate(ORMModel):
     description: str | None = Field(default=None, max_length=1000)
     credits: int | None = Field(default=None, ge=0, le=60)
     is_active: bool | None = None
-    professor_id: int | None = None
+    professor_id: int | None = Field(
+        default=None,
+        gt=0,
+        description="Administrators only. Professors cannot assign or unassign.",
+    )
 
 
 class ProfessorAssignment(ORMModel):

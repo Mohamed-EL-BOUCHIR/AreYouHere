@@ -125,6 +125,16 @@ class AttendanceService:
     def get_session(self, professor: Professor, session_id: int) -> AttendanceSession:
         return self._session_for_professor(session_id, professor, with_records=True)
 
+    def session_for_face_detection(
+        self, professor: Professor, session_id: int
+    ) -> AttendanceSession:
+        session = self._session_for_professor(session_id, professor)
+        if session.status != SessionStatus.ACTIVE:
+            raise BadRequestError(
+                "Face detection is only allowed for active attendance sessions"
+            )
+        return session
+
     def start_session(self, professor: Professor, session_id: int) -> AttendanceSession:
         session = self._session_for_professor(session_id, professor)
         if session.status in (SessionStatus.CLOSED, SessionStatus.CANCELLED):

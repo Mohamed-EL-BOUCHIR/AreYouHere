@@ -46,6 +46,16 @@ class UnsupportedMediaTypeError(AppError):
     detail = "Unsupported file type"
 
 
+class UnprocessableEntityError(AppError):
+    status_code = 422
+    detail = "Unable to process the request"
+
+
 class AIServiceDisabledError(AppError):
     status_code = 503
     detail = "AI integration is disabled"
+
+
+class AIServiceUnavailableError(AppError):
+    status_code = 503
+    detail = "AI service is unavailable"

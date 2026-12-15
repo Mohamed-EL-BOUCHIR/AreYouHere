@@ -41,6 +41,11 @@ class Settings(BaseSettings):
 
     AI_INTEGRATION_ENABLED: bool = False
     AI_INTEGRATION_API_KEY: str | None = None
+    AI_MODELS_DIR: str = "app/ai/models"
+    AI_VIDEO_MAX_SIZE: int = 50 * 1024 * 1024
+    AI_TARGET_FPS: int = 2
+    AI_DETECTION_THRESHOLD: float = 0.8
+    AI_RECOGNITION_THRESHOLD: float = 0.363
 
     ADMIN_EMAIL: str | None = None
     ADMIN_PASSWORD: str | None = None
@@ -61,6 +66,13 @@ class Settings(BaseSettings):
     @property
     def upload_path(self) -> Path:
         path = Path(self.UPLOAD_DIR)
+        if not path.is_absolute():
+            path = BASE_DIR / path
+        return path
+
+    @property
+    def ai_models_path(self) -> Path:
+        path = Path(self.AI_MODELS_DIR)
         if not path.is_absolute():
             path = BASE_DIR / path
         return path

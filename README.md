@@ -24,7 +24,7 @@ AreYouHere is a university attendance management platform with a Flutter client 
 - **Authentication & security:** JWT access and refresh tokens with rotation and revocation, Argon2 password hashing, role-based access control, request logging, security headers, and CORS.
 - **Admin management:** CRUD for student and professor accounts, profile photo uploads (JPEG/PNG, up to 5 MB), academic groups, courses, professor assignments, student enrollments, and dashboard statistics.
 - **Attendance & justifications:** Professor-managed attendance sessions (`SCHEDULED`, `ACTIVE`, `CLOSED`, `CANCELLED`), manual attendance marking (`PRESENT`, `ABSENT`, `LATE`) with duplicate prevention, student attendance consultation, absence justifications with document uploads, and internal notifications.
-- **AI integration boundary:** Interfaces, schemas, and a disabled placeholder endpoint (`/api/v1/ai`) for external facial-recognition integration.
+- **AI video analysis:** Internal YuNet + SFace pipeline that analyzes uploaded MP4 class videos (face detection, alignment, embedding extraction and statistics) through `POST /api/v1/ai/analyze-video`, restricted to authenticated professors. Model weights are installed separately and are not committed; automatic student identification and attendance marking remain out of scope.
 
 ## Quick Start
 
@@ -42,6 +42,8 @@ docker compose up -d db
 alembic upgrade head
 uvicorn app.main:app --reload
 ```
+
+To use the AI video analysis endpoint, download the ONNX weights into `backend/app/ai/models/` (see [backend/app/ai/README.md](backend/app/ai/README.md)).
 
 API docs are available at `http://localhost:8000/docs`.
 
@@ -62,7 +64,8 @@ AreYouHere/
 ├── AGENTS.md
 ├── README.md
 ├── backend/                 # FastAPI + PostgreSQL REST API
-│   ├── app/                 # Routers, services, repositories, models, schemas, AI boundary
+│   ├── app/                 # Routers, services, repositories, models, schemas
+│   │   └── ai/              # Internal AI module (YuNet + SFace pipeline, scripts, assets)
 │   ├── migrations/          # Alembic database migrations
 │   ├── tests/               # Pytest test suite
 │   ├── docker-compose.yml   # PostgreSQL 16 service

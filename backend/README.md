@@ -9,8 +9,10 @@ The platform has three roles:
 - **PROFESSOR**: creates and updates own courses, manages attendance sessions and manual attendance for assigned courses, and reviews justifications.
 - **STUDENT**: consults only personal attendance data, submits absence justifications, and manages personal notifications.
 
-Facial recognition is intentionally **not implemented**. The project contains only its
-interfaces, schemas, service boundary and a disabled placeholder endpoint.
+The backend also embeds an internal AI module (YuNet + SFace) for video face detection
+and embedding extraction. It returns statistics only: student identification and
+automatic attendance marking are not implemented. The external provider boundary
+remains disabled by default.
 
 ---
 
@@ -22,7 +24,7 @@ interfaces, schemas, service boundary and a disabled placeholder endpoint.
 4. [Permissions](#permissions)
 5. [Business rules](#business-rules)
 6. [Security](#security)
-7. [AI integration boundary](#ai-integration-boundary)
+7. [AI module](#ai-module)
 8. [Installation](#installation)
 9. [Environment variables](#environment-variables)
 10. [Database migrations](#database-migrations)
@@ -58,7 +60,11 @@ interfaces, schemas, service boundary and a disabled placeholder endpoint.
 - Centralized exception handling, request logging, security headers and CORS.
 - Pytest suite covering authentication, RBAC, admin, attendance, justifications,
   notifications, invalid input and unauthorized access.
-- Disabled facial-recognition integration point with no detection logic.
+- Internal AI video analysis module (YuNet + SFace) exposed at
+  `POST /api/v1/ai/analyze-video` for professors, with lazy model loading and strict
+  upload validation.
+- Disabled external-provider facial-recognition integration point with no automatic
+  attendance marking.
 
 ---
 
@@ -75,6 +81,7 @@ interfaces, schemas, service boundary and a disabled placeholder endpoint.
 | Authentication | JWT (PyJWT) |
 | Password hashing | Argon2 (`argon2-cffi`) |
 | File uploads | `python-multipart` |
+| AI / computer vision | OpenCV (`opencv-python-headless`), NumPy |
 | Tests | Pytest, FastAPI TestClient, SQLite test database |
 | Configuration | `python-dotenv` + `pydantic-settings` |
 
@@ -155,9 +162,13 @@ backend/
 │   │   ├── authentication.py
 │   │   └── authorization.py
 │   ├── ai/
-│   │   ├── interfaces/face_recognition_interface.py
-│   │   ├── services/face_recognition_service.py
-│   │   └── schemas/face_detection.py
+│   │   ├── assets/          # sample images and preserved example outputs
+│   │   ├── interfaces/      # future provider contract
+│   │   ├── models/          # ONNX weights (gitignored) and download guide
+│   │   ├── schemas/         # face detection and video analysis schemas
+│   │   ├── scripts/         # model check, detection, recognition and pipeline scripts
+│   │   ├── services/        # video pipeline, embedding and analysis services
+│   │   └── utils/           # module-relative asset paths
 │   ├── utils/
 │   │   ├── exceptions.py
 │   │   ├── files.py
@@ -202,7 +213,8 @@ Responsibility boundaries:
 | Submit justifications | no | no | own records |
 | Review justifications | view all | assigned courses | no |
 | Notifications | own | own | own |
-| AI placeholder | no | assigned active sessions only | no |
+| AI video analysis | no | yes | no |
+| AI detection placeholder | no | assigned active sessions only | no |
 
 The role stored in a JWT is never trusted. Every request reloads the user from the
 database and checks `is_active` and the current role.
@@ -289,41 +301,78 @@ Production checklist:
 
 ---
 
-## AI integration boundary
+## AI module
 
-This version does **not** perform facial recognition and contains no OpenCV, PyTorch,
-YOLO or face-recognition dependencies.
+The AI module lives inside the backend at `app/ai/` and runs in-process. It uses two
+pre-trained OpenCV ONNX models:
 
-Prepared components:
+- **YuNet** for face detection (boxes, five landmarks, confidence scores);
+- **SFace** for alignment to 112 × 112 pixels, 128-value embeddings and cosine
+  comparison.
 
-- `app/ai/interfaces/face_recognition_interface.py`: abstract provider contract.
-- `app/ai/schemas/face_detection.py`: detection event and verification schemas.
-- `app/ai/services/face_recognition_service.py`: integration boundary. It performs no
-  detection and never marks attendance.
-- `POST /api/v1/ai/face-detection`: JWT-protected placeholder returning `503` by default.
+### Components
 
-Access and safety rules:
+- `app/ai/services/video_pipeline.py`: YuNet + SFace pipeline, lazy model loading,
+  thread-safe execution and JSON report generation.
+- `app/ai/services/video_analysis_service.py`: validates uploads, streams them to a
+  temporary file, runs the pipeline in a worker thread and maps errors to API errors.
+- `app/ai/services/face_embedding_service.py`: single-face embedding extraction and
+  comparison helpers.
+- `app/ai/schemas/video_analysis.py`: response schemas for video analysis.
+- `app/ai/interfaces/face_recognition_interface.py`,
+  `app/ai/schemas/face_detection.py` and
+  `app/ai/services/face_recognition_service.py`: disabled boundary for a future
+  verified external provider.
+- `app/ai/scripts/`: developer scripts (`check_models`, `detect_image`, `detect_video`,
+  `recognize_faces`, `run_pipeline`).
+- `app/ai/models/`: model weights directory (gitignored, see its `README.md`).
 
-- Only authenticated professors may call the endpoint. Admin and student tokens receive
-  `403`, missing or invalid tokens receive `401`.
-- The professor must be assigned to the course of the attendance session, and the
-  session must belong to that course.
+### Models
+
+The ONNX weight files are not committed. Download them into `backend/app/ai/models/`
+(or the `AI_MODELS_DIR` directory):
+
+```bash
+cd backend
+curl -fL https://huggingface.co/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx \
+  -o app/ai/models/face_detection_yunet_2023mar.onnx
+curl -fL https://huggingface.co/opencv/face_recognition_sface/resolve/main/face_recognition_sface_2021dec.onnx \
+  -o app/ai/models/face_recognition_sface_2021dec.onnx
+python -m app.ai.scripts.check_models
+```
+
+Models load lazily on first use, so the API starts even when weights are absent.
+Paths resolve relative to `backend/`, and threshold/FPS/size limits are configurable.
+
+### Video analysis endpoint
+
+- `POST /api/v1/ai/analyze-video` accepts a multipart field `file` (MP4 only, 50 MB by
+  default) from an authenticated professor.
+- Returns global and per-frame statistics: face counts, valid/failed embeddings,
+  timings and extraction success rate.
+- Errors: `400` empty file, `401` unauthenticated, `403` non-professor, `413` too
+  large, `415` non-MP4, `422` unprocessable video or no usable frames, `503` models
+  unavailable.
+- The endpoint never identifies students and never marks attendance. Temporary uploads
+  are deleted after processing.
+
+### Disabled provider boundary
+
+- `POST /api/v1/ai/face-detection` remains limited to authenticated professors
+  assigned to the course of an active attendance session.
 - Detection is accepted only while the attendance session is `ACTIVE`; scheduled,
   closed and cancelled sessions are rejected with `400`.
-- Detection is disabled unless `AI_INTEGRATION_ENABLED=true`.
-- Even when enabled, no provider is installed, so the service returns `503`.
-- `AI_INTEGRATION_API_KEY` is reserved for a future provider credential; it is not an
-  endpoint authentication mechanism.
-- No attendance is marked automatically without a real verified detection source.
-- The future AI component must not write to the database directly. It must call a
-  controlled attendance service.
-- No facial images, embeddings or biometric templates are stored in this version.
-- A future biometric module must define explicit consent, retention, access-control and
-  deletion policies before collecting any biometric data.
+- The endpoint returns `503` unless `AI_INTEGRATION_ENABLED=true` and a verified
+  provider is configured. `AI_INTEGRATION_API_KEY` is reserved for a future provider
+  credential.
+- The future external AI component must not write to the database directly; it must
+  call a controlled attendance service.
+- No facial images, embeddings or biometric templates are stored. A future biometric
+  module must define explicit consent, retention, access-control and deletion policies.
 
 The notification layer also exposes a `NotificationPublisher` protocol with a no-op
 implementation, so a future WebSocket publisher can be integrated without changing
-business logic.
+business logic. Module details are in `app/ai/README.md`.
 
 ---
 
@@ -384,7 +433,19 @@ Alternatively set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `ADMIN_FULL_NAME` in `.env
 python -m app.scripts.create_admin
 ```
 
-### 6. Run the API
+### 6. Install AI model weights
+
+Required for the video analysis endpoint only. Run from `backend/`:
+
+```bash
+curl -fL https://huggingface.co/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx \
+  -o app/ai/models/face_detection_yunet_2023mar.onnx
+curl -fL https://huggingface.co/opencv/face_recognition_sface/resolve/main/face_recognition_sface_2021dec.onnx \
+  -o app/ai/models/face_recognition_sface_2021dec.onnx
+python -m app.ai.scripts.check_models
+```
+
+### 7. Run the API
 
 ```bash
 uvicorn app.main:app --reload
@@ -416,8 +477,13 @@ All business endpoints use the prefix `/api/v1`.
 | `DATABASE_ECHO` | no | `false` | SQL echo |
 | `UPLOAD_DIR` | no | `storage` | Relative or absolute upload directory |
 | `ALLOWED_UPLOAD_TYPES` | no | PDF/JPEG/PNG | Comma-separated allowed MIME types |
-| `AI_INTEGRATION_ENABLED` | no | `false` | Enables the future AI integration boundary |
-| `AI_INTEGRATION_API_KEY` | when AI enabled | empty | API key for the future external AI component |
+| `AI_INTEGRATION_ENABLED` | no | `false` | Enables the disabled external AI provider boundary |
+| `AI_INTEGRATION_API_KEY` | when AI integration enabled | empty | Reserved API key for a future external AI provider |
+| `AI_MODELS_DIR` | no | `app/ai/models` | ONNX model directory relative to `backend/` |
+| `AI_VIDEO_MAX_SIZE` | no | `52428800` | Maximum uploaded video size in bytes (50 MB) |
+| `AI_TARGET_FPS` | no | `2` | Video frame sampling rate |
+| `AI_DETECTION_THRESHOLD` | no | `0.8` | YuNet face detection threshold |
+| `AI_RECOGNITION_THRESHOLD` | no | `0.363` | SFace cosine similarity threshold |
 | `ADMIN_EMAIL` | no | empty | Seed admin email |
 | `ADMIN_PASSWORD` | no | empty | Seed admin password |
 | `ADMIN_FULL_NAME` | no | `System Administrator` | Seed admin name |
@@ -472,10 +538,10 @@ Coverage includes:
 - justification submission, secure uploads, cancellation and review;
 - attendance history preservation after justification decisions;
 - notification read/unread/delete and ownership;
-- disabled AI endpoint;
+- AI model loading behavior, video analysis service validation and error mapping;
+- AI video diagnostics endpoint authorization, validation and error responses;
+- disabled external-provider AI endpoint;
 - CORS, documentation and security headers.
-
-Current result: **58 tests passing**.
 
 ---
 
@@ -612,11 +678,17 @@ Multipart submit fields:
 | PATCH | `/notifications/read-all` | Mark all own notifications as read |
 | DELETE | `/notifications/{notification_id}` | Delete own notification |
 
-### AI integration (disabled)
+### AI
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| POST | `/ai/face-detection` | assigned professor | Reserved detection endpoint for an active session; returns `503` while disabled |
+| POST | `/ai/analyze-video` | professor | Analyze an uploaded MP4 class video with YuNet + SFace and return detection/embedding statistics |
+| POST | `/ai/face-detection` | assigned professor | Reserved external-provider endpoint for an active session; returns `503` while disabled |
+
+`POST /ai/analyze-video` accepts a multipart field `file` (MP4, 50 MB by default).
+It returns `400` for an empty file, `413` when too large, `415` for non-MP4 input,
+`422` for unprocessable videos or no usable frames, and `503` when model weights are
+not installed.
 
 ### Health
 
@@ -745,8 +817,9 @@ The original attendance record remains `ABSENT`; the decision is stored separate
   deployments.
 - WebSockets are not enabled in this version. The notification service publisher boundary
   is ready for a future real-time adapter.
-- The facial recognition module must remain separate, authenticated, audited and consistent
-  with applicable privacy and biometric-data regulations.
+- The facial recognition module runs in-process, authenticated and without automatic
+  attendance marking. It must stay consistent with applicable privacy and biometric-data
+  regulations and must not persist biometric templates without an explicit policy.
 
 ---
 

@@ -1,15 +1,20 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from sqlalchemy.orm import Session
 
 from app.ai.schemas.face_detection import FaceDetectionEvent, FaceDetectionResponse
+from app.ai.schemas.video_analysis import VideoAnalysisResponse
 from app.ai.services.face_recognition_service import FaceRecognitionService
+from app.ai.services.video_analysis_service import (
+    VideoAnalysisService,
+    get_video_analysis_service,
+)
 from app.database.connection import get_db
 from app.dependencies.authorization import get_current_professor
 from app.models.professor import Professor
 from app.services.attendance_service import AttendanceService
 from app.utils.exceptions import BadRequestError
 
-router = APIRouter(prefix="/ai", tags=["AI Integration (disabled)"])
+router = APIRouter(prefix="/ai", tags=["AI"])
 
 
 def authorize_face_detection(
@@ -48,3 +53,30 @@ def authorize_face_detection(
 )
 async def receive_face_detection(event: FaceDetectionEvent) -> FaceDetectionResponse:
     return await FaceRecognitionService().process_detection(event)
+
+
+@router.post(
+    "/analyze-video",
+    response_model=VideoAnalysisResponse,
+    summary="Analyze a class video (professors only)",
+    description=(
+        "Run the internal YuNet + SFace pipeline on an uploaded MP4 video and return "
+        "face detection and embedding statistics. The endpoint never identifies students "
+        "and never marks attendance. ONNX model weights must be installed in AI_MODELS_DIR."
+    ),
+    responses={
+        400: {"description": "Video file is empty"},
+        401: {"description": "Missing or invalid authentication token"},
+        403: {"description": "Professor role required"},
+        413: {"description": "Video exceeds the maximum allowed size"},
+        415: {"description": "Only MP4 videos are accepted"},
+        422: {"description": "Video could not be processed or has no usable frames"},
+        503: {"description": "AI models are unavailable"},
+    },
+)
+async def analyze_video(
+    file: UploadFile = File(...),
+    professor: Professor = Depends(get_current_professor),
+    service: VideoAnalysisService = Depends(get_video_analysis_service),
+) -> VideoAnalysisResponse:
+    return await service.analyze_upload(file)

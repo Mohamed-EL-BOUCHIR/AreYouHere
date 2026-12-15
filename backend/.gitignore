@@ -17,3 +17,8 @@ storage/
 *.db
 *.sqlite3
 .DS_Store
+
+# AI model weights and biometric data
+*.onnx
+app/ai/datasets/
+app/ai/embeddings/

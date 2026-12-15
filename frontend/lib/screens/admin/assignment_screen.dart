@@ -101,8 +101,9 @@ class _AssignmentScreenState extends State<AssignmentScreen> {
           ],
         ),
       );
-      if (confirm != true || !mounted || _saving || _teacherId != teacher)
+      if (confirm != true || !mounted || _saving || _teacherId != teacher) {
         return;
+      }
     }
     setState(() => _saving = true);
     try {
@@ -117,10 +118,11 @@ class _AssignmentScreenState extends State<AssignmentScreen> {
         const SnackBar(content: Text('Assignments saved successfully.')),
       );
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not save assignments: $e')),
         );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

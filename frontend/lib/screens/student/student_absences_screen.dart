@@ -146,8 +146,9 @@ class _StudentAbsencesScreenState extends State<StudentAbsencesScreen> {
     final teachers = <String, String>{};
     for (final row in all) {
       final session = row['session'] as AttendanceSession;
-      if (session.uidProf.isNotEmpty)
+      if (session.uidProf.isNotEmpty) {
         teachers[session.uidProf] = _teacherName(session);
+      }
     }
     for (final assignment in _repo.getAssignments()) {
       if (assignment.uidEtudiant == widget.studentUser.uid) {

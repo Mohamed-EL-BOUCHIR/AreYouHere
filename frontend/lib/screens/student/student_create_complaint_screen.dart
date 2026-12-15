@@ -221,12 +221,15 @@ class _StudentCreateComplaintScreenState
                                 ),
                                 validator: (value) {
                                   final text = value?.trim() ?? '';
-                                  if (text.isEmpty)
+                                  if (text.isEmpty) {
                                     return 'Please explain what happened.';
-                                  if (text.length < 10)
+                                  }
+                                  if (text.length < 10) {
                                     return 'Please enter at least 10 characters.';
-                                  if (text.length > 300)
+                                  }
+                                  if (text.length > 300) {
                                     return 'Use no more than 300 characters.';
+                                  }
                                   return null;
                                 },
                               ),

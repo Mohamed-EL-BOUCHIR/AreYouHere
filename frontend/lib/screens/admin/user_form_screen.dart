@@ -325,8 +325,9 @@ class _UserFormScreenState extends State<UserFormScreen> {
                             onChanged: _isLoading || _isOwnAccount
                                 ? null
                                 : (role) {
-                                    if (role != null)
+                                    if (role != null) {
                                       setState(() => _selectedRole = role);
+                                    }
                                   },
                           ),
                           if (_isOwnAccount) ...[

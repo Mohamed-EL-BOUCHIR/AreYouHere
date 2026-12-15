@@ -61,12 +61,13 @@ class _StudentNotificationsScreenState
         await _repo.markNotificationAsRead(item.idNotification);
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Could not update notifications. Please try again.'),
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

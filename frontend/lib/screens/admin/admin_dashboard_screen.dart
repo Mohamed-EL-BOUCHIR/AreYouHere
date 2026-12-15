@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
+
+import '../../models/complaint.dart';
+import '../../models/presence.dart';
+import '../../models/session.dart';
 import '../../models/user_model.dart';
 import '../../services/app_repository.dart';
 import '../../theme/one_dark_theme.dart';
-import '../../widgets/one_dark_badge.dart';
-import '../../widgets/scan_face_icon.dart';
-
+import 'admin_accounts_screen.dart';
 import 'assignment_screen.dart';
-import 'facial_enrollment_screen.dart';
-import 'user_form_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
-  final VoidCallback onLogout;
-
   const AdminDashboardScreen({super.key, required this.onLogout});
+
+  final VoidCallback onLogout;
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
@@ -20,312 +20,459 @@ class AdminDashboardScreen extends StatefulWidget {
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   final AppRepository _repo = AppRepository();
-  UserRole? _selectedRoleFilter;
-  String _searchQuery = '';
-  final TextEditingController _searchController = TextEditingController();
+  int _selectedTab = 0;
 
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _refresh() {
-    setState(() {});
-  }
-
-  void _confirmDeleteUser(AppUser user) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Supprimer l\'utilisateur ?'),
-        content: Text('Voulez-vous vraiment supprimer "${user.fullName}" (${user.role.displayName}) ?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuler'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: OneDarkColors.red),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await _repo.deleteUser(user.uid);
-              _refresh();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Utilisateur ${user.fullName} supprimé.')),
-                );
-              }
-            },
-            child: const Text('Supprimer'),
-          ),
-        ],
-      ),
-    );
-  }
+  static const _accent = Color(0xFF4F46E5);
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final users = _repo.getUsers(
-      roleFilter: _selectedRoleFilter,
-      searchQuery: _searchQuery,
-    );
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final background = dark ? const Color(0xFF0F172A) : const Color(0xFFF5F6F8);
+    final surface = dark ? const Color(0xFF1E293B) : Colors.white;
+    final muted = dark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final border = dark ? const Color(0xFF334155) : const Color(0xFFE6E8EC);
+
+    final Widget page;
+    switch (_selectedTab) {
+      case 1:
+        page = AdminAccountsScreen(onLogout: widget.onLogout);
+        break;
+      case 2:
+        page = _repo.getUsers(roleFilter: UserRole.PROF).isEmpty
+            ? const Center(child: Text('Create a teacher account first.'))
+            : const AssignmentScreen();
+        break;
+      default:
+        page = _buildOverview(dark);
+    }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('ESPACE ADMIN • GESTION COMPTES'),
-        actions: [
-          IconButton(
-            tooltip: 'Basculer le thème',
-            icon: Icon(themeNotifier.value == ThemeMode.dark ? Icons.light_mode : Icons.dark_mode),
-            onPressed: () => themeNotifier.toggleTheme(),
-          ),
-          IconButton(
-            tooltip: 'Se déconnecter',
-            icon: const Icon(Icons.logout, color: OneDarkColors.red),
-            onPressed: widget.onLogout,
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Action & Quick Navigation Bar
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                ElevatedButton.icon(
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const UserFormScreen()),
-                    );
-                    _refresh();
-                  },
-                  icon: const Icon(Icons.person_add),
-                  label: const Text('Nouveau compte'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const AssignmentScreen()),
-                    );
-                    _refresh();
-                  },
-                  icon: const Icon(Icons.assignment_ind),
-                  label: const Text('Affectation Étudiants - Profs'),
-                ),
-              ],
+      backgroundColor: background,
+      body: page,
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: border)),
+        ),
+        child: BottomNavigationBar(
+          currentIndex: _selectedTab,
+          onTap: (index) => setState(() => _selectedTab = index),
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: surface,
+          elevation: 0,
+          selectedItemColor: dark ? const Color(0xFF818CF8) : _accent,
+          unselectedItemColor: muted,
+          selectedFontSize: 11,
+          unselectedFontSize: 11,
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.dashboard_outlined),
+              activeIcon: Icon(Icons.dashboard_rounded),
+              label: 'Dashboard',
             ),
-            const SizedBox(height: 16),
-
-            // Search and Filter Bar
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12.0),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: _searchController,
-                      decoration: InputDecoration(
-                        hintText: 'Rechercher par nom, prénom ou email...',
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
-                              )
-                            : null,
-                      ),
-                      onChanged: (val) {
-                        setState(() => _searchQuery = val);
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          const Text(
-                            'Filtrer par rôle: ',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                          ),
-                          const SizedBox(width: 8),
-                          FilterChip(
-                            label: const Text('Tous'),
-                            selected: _selectedRoleFilter == null,
-                            onSelected: (_) => setState(() => _selectedRoleFilter = null),
-                          ),
-                          const SizedBox(width: 6),
-                          FilterChip(
-                            label: const Text('Admins'),
-                            selected: _selectedRoleFilter == UserRole.ADMIN,
-                            onSelected: (_) => setState(() => _selectedRoleFilter = UserRole.ADMIN),
-                          ),
-                          const SizedBox(width: 6),
-                          FilterChip(
-                            label: const Text('Professeurs'),
-                            selected: _selectedRoleFilter == UserRole.PROF,
-                            onSelected: (_) => setState(() => _selectedRoleFilter = UserRole.PROF),
-                          ),
-                          const SizedBox(width: 6),
-                          FilterChip(
-                            label: const Text('Étudiants'),
-                            selected: _selectedRoleFilter == UserRole.ETUDIANT,
-                            onSelected: (_) => setState(() => _selectedRoleFilter = UserRole.ETUDIANT),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.people_outline),
+              activeIcon: Icon(Icons.people),
+              label: 'Accounts',
             ),
-            const SizedBox(height: 12),
-
-            // Users List Count Header
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Utilisateurs (${users.length})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-
-            // User List
-            Expanded(
-              child: users.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Aucun utilisateur trouvé.',
-                        style: TextStyle(
-                          color: isDark ? OneDarkColors.darkTextMuted : OneDarkColors.lightTextMuted,
-                        ),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: users.length,
-                      itemBuilder: (context, index) {
-                        final user = users[index];
-                        final studentPhotos = user.role == UserRole.ETUDIANT
-                            ? _repo.getStudentPhotos(user.uid)
-                            : [];
-
-                        return Card(
-                          child: ListTile(
-                            title: Row(
-                              children: [
-                                Text(
-                                  user.fullName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                StatusBadge.role(user.role),
-                              ],
-                            ),
-                            subtitle: Padding(
-                              padding: const EdgeInsets.only(top: 4.0),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(user.email),
-                                  if (user.role == UserRole.ETUDIANT) ...[
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          studentPhotos.isNotEmpty
-                                              ? Icons.check_circle
-                                              : Icons.warning_amber_rounded,
-                                          size: 14,
-                                          color: studentPhotos.isNotEmpty
-                                              ? OneDarkColors.green
-                                              : OneDarkColors.yellow,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          studentPhotos.isNotEmpty
-                                              ? 'Enrôlement effectué (${studentPhotos.length} photos/embeddings)'
-                                              : 'Enrôlement facial manquant (0 photos)',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: studentPhotos.isNotEmpty
-                                                ? OneDarkColors.green
-                                                : OneDarkColors.yellow,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (user.role == UserRole.ETUDIANT)
-                                  IconButton(
-                                    tooltip: 'Enrôlement facial (Caméra/Galerie)',
-                                    icon: const ScanFaceIcon(size: 20, color: OneDarkColors.blue),
-                                    onPressed: () async {
-                                      await Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => FacialEnrollmentScreen(student: user),
-                                        ),
-                                      );
-                                      _refresh();
-                                    },
-                                  ),
-                                IconButton(
-                                  tooltip: 'Modifier',
-                                  icon: const Icon(Icons.edit_outlined),
-                                  onPressed: () async {
-                                    await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => UserFormScreen(userToEdit: user),
-                                      ),
-                                    );
-                                    _refresh();
-                                  },
-                                ),
-                                IconButton(
-                                  tooltip: 'Supprimer',
-                                  icon: const Icon(Icons.delete_outline, color: OneDarkColors.red),
-                                  onPressed: () => _confirmDeleteUser(user),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.person_add_alt),
+              label: 'Assign',
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildOverview(bool dark) {
+    final primary = dark ? Colors.white : const Color(0xFF0F172A);
+    final muted = dark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final students = _repo.getUsers(roleFilter: UserRole.ETUDIANT);
+    final teachers = _repo.getUsers(roleFilter: UserRole.PROF);
+    final byTeacher = <String, List<Presence>>{};
+    final absences = <String, int>{};
+    var openComplaints = 0;
+
+    for (final teacher in teachers) {
+      final records = <Presence>[];
+      for (final session in _repo.getSessionsForProf(teacher.uid)) {
+        if (session.statut != SessionStatus.TERMINEE) continue;
+        records.addAll(_repo.getPresencesForSession(session.idSeance));
+      }
+      byTeacher[teacher.uid] = records;
+      openComplaints += _repo
+          .getComplaintsForProf(teacher.uid)
+          .where((c) => c.statut == ComplaintStatus.EN_ATTENTE)
+          .length;
+      for (final record in records) {
+        if (record.statut == PresenceStatus.ABSENT) {
+          absences.update(
+            record.uidEtudiant,
+            (count) => count + 1,
+            ifAbsent: () => 1,
+          );
+        }
+      }
+    }
+
+    final attendance = _attendanceRate(byTeacher.values.expand((r) => r));
+    final ranked = students.where((s) => (absences[s.uid] ?? 0) > 0).toList()
+      ..sort((a, b) => absences[b.uid]!.compareTo(absences[a.uid]!));
+
+    return SafeArea(
+      bottom: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Dashboard',
+                            style: TextStyle(
+                              color: primary,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Whole school · All recorded sessions',
+                            style: TextStyle(color: muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Switch theme',
+                      onPressed: () => themeNotifier.toggleTheme(),
+                      icon: Icon(
+                        dark
+                            ? Icons.light_mode_outlined
+                            : Icons.dark_mode_outlined,
+                        color: muted,
+                        size: 20,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Sign out',
+                      onPressed: widget.onLogout,
+                      icon: const Icon(
+                        Icons.logout,
+                        color: Color(0xFFE5484D),
+                        size: 20,
+                      ),
+                    ),
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: primary,
+                      foregroundColor: dark
+                          ? const Color(0xFF0F172A)
+                          : Colors.white,
+                      child: const Text(
+                        'AD',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _metric(
+                        dark,
+                        'Students',
+                        '${students.length}',
+                        'Registered accounts',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _metric(
+                        dark,
+                        'Teachers',
+                        '${teachers.length}',
+                        'Registered accounts',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _metric(
+                        dark,
+                        'Attendance',
+                        _percent(attendance),
+                        'Completed sessions',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _metric(
+                        dark,
+                        'Complaints',
+                        '$openComplaints',
+                        'Awaiting a response',
+                        detailColor: dark
+                            ? const Color(0xFFFBBF24)
+                            : const Color(0xFFB45309),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _card(
+                  dark,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Attendance by teacher',
+                        style: TextStyle(
+                          color: primary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      if (teachers.isEmpty)
+                        Text(
+                          'No teachers registered yet.',
+                          style: TextStyle(color: muted),
+                        ),
+                      for (final teacher in teachers)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _attendanceRow(
+                            dark,
+                            teacher.fullName,
+                            _attendanceRate(
+                              byTeacher[teacher.uid] ?? const <Presence>[],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Most absences',
+                  style: TextStyle(
+                    color: primary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _card(
+                  dark,
+                  child: ranked.isEmpty
+                      ? Text(
+                          'No absences recorded in completed sessions.',
+                          style: TextStyle(color: muted),
+                        )
+                      : Column(
+                          children: [
+                            for (var i = 0; i < ranked.take(3).length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 18,
+                                  color: dark
+                                      ? const Color(0xFF334155)
+                                      : const Color(0xFFE6E8EC),
+                                ),
+                              _absenceRow(
+                                dark,
+                                ranked[i],
+                                absences[ranked[i].uid]!,
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  double? _attendanceRate(Iterable<Presence> records) {
+    final known = records.where(
+      (r) =>
+          r.statut == PresenceStatus.PRESENT ||
+          r.statut == PresenceStatus.ABSENT,
+    );
+    final total = known.length;
+    if (total == 0) return null;
+    return known.where((r) => r.statut == PresenceStatus.PRESENT).length /
+        total;
+  }
+
+  String _percent(double? rate) =>
+      rate == null ? '—' : '${(rate * 100).round()}%';
+
+  Widget _card(bool dark, {required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF1E293B) : Colors.white,
+        border: Border.all(
+          color: dark ? const Color(0xFF334155) : const Color(0xFFE6E8EC),
+        ),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _metric(
+    bool dark,
+    String label,
+    String value,
+    String detail, {
+    Color? detailColor,
+  }) {
+    final muted = dark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    return _card(
+      dark,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              color: dark ? Colors.white : const Color(0xFF0F172A),
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: detailColor ?? muted, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _attendanceRow(bool dark, String name, double? rate) {
+    final color = rate != null && rate < .75
+        ? const Color(0xFFE5484D)
+        : _accent;
+    final textColor = dark ? Colors.white : const Color(0xFF0F172A);
+    return Row(
+      children: [
+        Expanded(
+          flex: 3,
+          child: Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: textColor, fontSize: 12),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 4,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: rate ?? 0,
+              minHeight: 8,
+              backgroundColor: dark
+                  ? const Color(0xFF334155)
+                  : const Color(0xFFEEF0F3),
+              color: color,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 40,
+          child: Text(
+            _percent(rate),
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _absenceRow(bool dark, AppUser student, int count) {
+    final initials = [student.prenom, student.nom]
+        .where((s) => s.trim().isNotEmpty)
+        .map((s) => s.trim()[0].toUpperCase())
+        .join();
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 20,
+          backgroundColor: const Color(0xFFEEF2FF),
+          foregroundColor: _accent,
+          child: Text(
+            initials,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            student.fullName,
+            style: TextStyle(
+              color: dark ? Colors.white : const Color(0xFF0F172A),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(100),
+          ),
+          child: Text(
+            '$count ${count == 1 ? 'absence' : 'absences'}',
+            style: const TextStyle(
+              color: Color(0xFFB91C1C),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -75,9 +75,9 @@ Both are local only: listed in `.gitignore`, never staged or committed, and they
 - When it gets long, condense old entries into a short summary.
 
 ## 10. Commands
-- Install: `cd frontend && flutter pub get`
-- Run: `cd frontend && flutter run`
-- Test: `cd frontend && flutter test`
+- Install: `cd frontend && flutter pub get` / `cd backend && pip install -r requirements.txt`
+- Run: `cd frontend && flutter run` / `cd backend && uvicorn app.main:app --reload`
+- Test: `cd frontend && flutter test` / `cd backend && python -m pytest -q`
 - Build: `cd frontend && flutter build apk`
 
 ## 11. Token usage

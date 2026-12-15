@@ -83,7 +83,7 @@ interfaces, schemas, service boundary and a disabled placeholder endpoint.
 ## Architecture
 
 ```text
-mon_projet/
+backend/
 ├── app/
 │   ├── main.py
 │   ├── core/

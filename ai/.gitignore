@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# AI models
+*.onnx
+
+# Biometric data
+ai/datasets/
+ai/embeddings/
+
+# Secrets
+.env
+.env.*
+!.env.example

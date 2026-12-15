@@ -40,7 +40,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       case 2:
         page = _repo.getUsers(roleFilter: UserRole.PROF).isEmpty
             ? const Center(child: Text('Create a teacher account first.'))
-            : const AssignmentScreen();
+            : AssignmentScreen(embedded: true, onLogout: widget.onLogout);
         break;
       default:
         page = _buildOverview(dark);

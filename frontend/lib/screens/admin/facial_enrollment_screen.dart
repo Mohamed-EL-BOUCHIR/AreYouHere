@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
+
 import '../../models/user_model.dart';
 import '../../services/app_repository.dart';
 import '../../theme/one_dark_theme.dart';
-import '../../widgets/camera_simulation_widget.dart';
-import '../../widgets/one_dark_card.dart';
 import '../../widgets/scan_face_icon.dart';
 
 class FacialEnrollmentScreen extends StatefulWidget {
   final AppUser student;
-
   const FacialEnrollmentScreen({super.key, required this.student});
 
   @override
@@ -16,256 +14,459 @@ class FacialEnrollmentScreen extends StatefulWidget {
 }
 
 class _FacialEnrollmentScreenState extends State<FacialEnrollmentScreen> {
-  final List<String> _capturedPhotoPaths = [];
-  bool _consentGiven = false;
-  bool _isProcessing = false;
+  final _repo = AppRepository();
+  final List<String> _photos = [];
+  bool _consent = false;
+  bool _saving = false;
+  int _sequence = 0;
+  static const _accent = Color(0xFF4F46E5);
+  static const _danger = Color(0xFFE5484D);
 
   @override
   void initState() {
     super.initState();
-    // Pre-populate existing photos if any
-    final existingPhotos = AppRepository().getStudentPhotos(widget.student.uid);
-    if (existingPhotos.isNotEmpty) {
-      _capturedPhotoPaths.addAll(existingPhotos.map((p) => p.storagePath));
-      _consentGiven = true;
-    } else {
-      // Default sample 5 photos for immediate demo testability
-      for (int i = 1; i <= 5; i++) {
-        _capturedPhotoPaths.add('photo_enrolment_$i.jpg');
-      }
-    }
+    _photos.addAll(
+      _repo.getStudentPhotos(widget.student.uid).map((p) => p.storagePath),
+    );
   }
 
-  void _addCapturedPhoto(String path) {
-    if (_capturedPhotoPaths.length >= 10) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nombre maximal de 10 photos atteint.')),
+  bool get _validCount => _photos.length >= 5 && _photos.length <= 10;
+
+  void _addSample(String source) {
+    if (_saving || _photos.length >= 10) return;
+    setState(() {
+      _photos.add(
+        'demo_${source}_${DateTime.now().microsecondsSinceEpoch}_${_sequence++}.jpg',
       );
-      return;
-    }
-    setState(() {
-      _capturedPhotoPaths.add(path);
     });
   }
 
-  void _removePhoto(int index) {
-    setState(() {
-      _capturedPhotoPaths.removeAt(index);
-    });
-  }
-
-  Future<void> _submitEnrollment() async {
-    if (!_consentGiven) {
+  Future<void> _save() async {
+    if (!_validCount || !_consent || _saving) return;
+    setState(() => _saving = true);
+    try {
+      await _repo.saveStudentEnrollment(
+        uidEtudiant: widget.student.uid,
+        photoPaths: List<String>.of(_photos),
+        consentGiven: _consent,
+      );
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Veuillez cocher la case de consentement de l\'étudiant (Loi 09-08).'),
-          backgroundColor: OneDarkColors.red,
-        ),
-      );
-      return;
-    }
-
-    if (_capturedPhotoPaths.length < 5 || _capturedPhotoPaths.length > 10) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Veuillez fournir entre 5 et 10 photos (Actuel: ${_capturedPhotoPaths.length}).'),
-          backgroundColor: OneDarkColors.yellow,
-        ),
-      );
-      return;
-    }
-
-    setState(() => _isProcessing = true);
-
-    try {
-      await AppRepository().saveStudentEnrollment(
-        uidEtudiant: widget.student.uid,
-        photoPaths: _capturedPhotoPaths,
-        consentGiven: _consentGiven,
-      );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Enrôlement facial réussi pour ${widget.student.fullName} (Embeddings TensorFlow générés) !'),
-            backgroundColor: OneDarkColors.green,
+          content: Text(
+            'Demo enrollment saved. No real facial embeddings were generated.',
           ),
-        );
-        Navigator.pop(context);
-      }
+        ),
+      );
+      Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erreur: $e'), backgroundColor: OneDarkColors.red),
-        );
-      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not save enrollment: $e')));
     } finally {
-      if (mounted) setState(() => _isProcessing = false);
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isValidCount = _capturedPhotoPaths.length >= 5 && _capturedPhotoPaths.length <= 10;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = dark ? const Color(0xFF0F172A) : const Color(0xFFF5F6F8);
+    final surface = dark ? const Color(0xFF1E293B) : Colors.white;
+    final primary = dark ? Colors.white : const Color(0xFF0F172A);
+    final muted = dark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final border = dark ? const Color(0xFF334155) : const Color(0xFFE6E8EC);
+    final accent = dark ? const Color(0xFFA5B4FC) : _accent;
+    final success = dark ? const Color(0xFF86EFAC) : const Color(0xFF15803D);
+    final warning = dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+    final canAdd = !_saving && _photos.length < 10;
+    final student = widget.student;
+    final initials = [student.prenom, student.nom]
+        .where((s) => s.trim().isNotEmpty)
+        .map((s) => s.trim()[0].toUpperCase())
+        .join();
+
+    Widget panel(Widget child) => Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border),
+      ),
+      child: child,
+    );
+    TextStyle heading() =>
+        TextStyle(color: primary, fontSize: 15, fontWeight: FontWeight.w600);
+    TextStyle secondary() => TextStyle(color: muted, fontSize: 13, height: 1.4);
+    final outline = OutlinedButton.styleFrom(
+      foregroundColor: primary,
+      side: BorderSide(color: border),
+      minimumSize: const Size(0, 48),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    );
 
     return Scaffold(
+      backgroundColor: bg,
       appBar: AppBar(
-        title: Text('ENRÔLEMENT FACIAL • ${widget.student.nom}'),
+        backgroundColor: bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        foregroundColor: primary,
+        title: const Text(
+          'Accounts',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Switch theme',
+            onPressed: () => themeNotifier.toggleTheme(),
+            icon: Icon(
+              dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              color: muted,
+            ),
+          ),
+        ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Student Profile Header
-            OneDarkCard(
-              title: 'Étudiant à enrôler',
-              icon: Icons.person_pin,
-              child: Row(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 700),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CircleAvatar(
-                    backgroundColor: OneDarkColors.blue.withOpacity(0.2),
-                    child: Text(
-                      widget.student.prenom[0],
-                      style: const TextStyle(color: OneDarkColors.blue, fontWeight: FontWeight.bold),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: dark
+                            ? const Color(0xFF312E81)
+                            : const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Center(
+                        child: ScanFaceIcon(size: 28, color: accent),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.student.fullName,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                      Text(
-                        widget.student.email,
-                        style: TextStyle(
-                          color: isDark ? OneDarkColors.darkTextMuted : OneDarkColors.lightTextMuted,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 16),
+                  Text(
+                    'Facial enrollment',
+                    style: TextStyle(
+                      color: primary,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Camera Simulation Capture Widget
-            CameraSimulationWidget(
-              title: 'Capture faciale CameraX / Galerie',
-              subtitle: 'Prenez 5 à 10 photos claires du visage sous différents angles',
-              onPhotoCaptured: _addCapturedPhoto,
-            ),
-            const SizedBox(height: 16),
-
-            // Photos Counter & Gallery Thumbnails
-            OneDarkCard(
-              title: 'Photos capturées (${_capturedPhotoPaths.length} / 10)',
-              icon: Icons.photo_library,
-              trailing: Text(
-                isValidCount ? 'COMPLET (5-10)' : 'INCOMPLET (<5)',
-                style: TextStyle(
-                  color: isValidCount ? OneDarkColors.green : OneDarkColors.yellow,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11,
-                  fontFamily: 'monospace',
-                ),
-              ),
-              child: _capturedPhotoPaths.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.all(16.0),
-                      child: Text(
-                        'Aucune photo capturée. Utilisez le bouton "Prendre une photo" ou "Galerie".',
-                        textAlign: TextAlign.center,
-                      ),
-                    )
-                  : Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: List.generate(_capturedPhotoPaths.length, (index) {
-                        return Stack(
+                  const SizedBox(height: 4),
+                  Text(
+                    'Manage the reference photos for this student.',
+                    style: secondary(),
+                  ),
+                  const SizedBox(height: 20),
+                  panel(
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: const Color(0xFFEEF2FF),
+                          foregroundColor: _accent,
+                          child: Text(
+                            initials.isEmpty ? 'ST' : initials,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(student.fullName, style: heading()),
+                              const SizedBox(height: 3),
+                              Text(student.email, style: secondary()),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  panel(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
                           children: [
-                            Container(
-                              width: 75,
-                              height: 75,
-                              decoration: BoxDecoration(
-                                color: OneDarkColors.darkSurface,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: OneDarkColors.blue, width: 1),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const ScanFaceIcon(size: 32, color: OneDarkColors.blue),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '#${index + 1}',
-                                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-                                  ),
-                                ],
+                            Expanded(
+                              child: Text(
+                                'Capture reference photos',
+                                style: heading(),
                               ),
                             ),
-                            Positioned(
-                              top: 0,
-                              right: 0,
-                              child: InkWell(
-                                onTap: () => _removePhoto(index),
-                                child: Container(
-                                  padding: const EdgeInsets.all(2),
-                                  decoration: const BoxDecoration(
-                                    color: OneDarkColors.red,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(Icons.close, size: 12, color: Colors.white),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: .12),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                'Demo',
+                                style: TextStyle(
+                                  color: accent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
                           ],
-                        );
-                      }),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Prepare 5–10 clear photos from different angles. The current prototype uses samples only; no camera or gallery is accessed.',
+                          style: secondary(),
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          height: 180,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF111827),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const ScanFaceIcon(
+                                  size: 62,
+                                  color: Color(0xFFA5B4FC),
+                                ),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'Camera preview placeholder',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Simulated enrollment',
+                                  style: TextStyle(
+                                    color: Color(0xFF94A3B8),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: canAdd
+                                  ? () => _addSample('camera')
+                                  : null,
+                              style: outline,
+                              icon: const Icon(
+                                Icons.camera_alt_outlined,
+                                size: 19,
+                              ),
+                              label: const Text('Capture sample'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: canAdd
+                                  ? () => _addSample('gallery')
+                                  : null,
+                              style: outline,
+                              icon: const Icon(
+                                Icons.photo_library_outlined,
+                                size: 19,
+                              ),
+                              label: const Text('Add gallery sample'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-            ),
-            const SizedBox(height: 16),
-
-            // Consent Checkbox (Loi 09-08)
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: OneDarkColors.yellow.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: OneDarkColors.yellow),
+                  ),
+                  const SizedBox(height: 14),
+                  panel(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text('Reference photos', style: heading()),
+                            ),
+                            Text(
+                              '${_photos.length}/10',
+                              style: TextStyle(
+                                color: _validCount ? success : warning,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: _photos.length.clamp(0, 10) / 10,
+                            minHeight: 7,
+                            backgroundColor: border,
+                            color: _validCount ? success : _accent,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _validCount
+                              ? 'Photo count complete'
+                              : 'At least 5 photos are required.',
+                          style: secondary(),
+                        ),
+                        const SizedBox(height: 12),
+                        if (_photos.isEmpty)
+                          Text('No reference photos yet.', style: secondary()),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (var i = 0; i < _photos.length; i++)
+                              Stack(
+                                children: [
+                                  Container(
+                                    width: 86,
+                                    height: 86,
+                                    decoration: BoxDecoration(
+                                      color: dark
+                                          ? bg
+                                          : const Color(0xFFEEF2FF),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: border),
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        ScanFaceIcon(size: 28, color: accent),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                          'Photo ${i + 1}',
+                                          style: TextStyle(
+                                            color: muted,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 0,
+                                    right: 0,
+                                    child: IconButton(
+                                      tooltip: 'Remove photo ${i + 1}',
+                                      padding: EdgeInsets.zero,
+                                      visualDensity: VisualDensity.compact,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 32,
+                                        minHeight: 32,
+                                      ),
+                                      onPressed: _saving
+                                          ? null
+                                          : () => setState(
+                                              () => _photos.removeAt(i),
+                                            ),
+                                      icon: const Icon(
+                                        Icons.cancel,
+                                        size: 20,
+                                        color: _danger,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  panel(
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      activeColor: _accent,
+                      value: _consent,
+                      onChanged: _saving
+                          ? null
+                          : (v) => setState(() => _consent = v ?? false),
+                      title: Text(
+                        'Biometric consent (Law 09-08)',
+                        style: heading(),
+                      ),
+                      subtitle: Text(
+                        'Confirm that the student has explicitly consented to facial photo capture, storage and biometric processing before enrollment.',
+                        style: secondary(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    height: 50,
+                    child: ElevatedButton(
+                      onPressed: _validCount && _consent && !_saving
+                          ? _save
+                          : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primary,
+                        foregroundColor: bg,
+                        disabledBackgroundColor: border,
+                        disabledForegroundColor: muted,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: _saving
+                          ? SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: bg,
+                              ),
+                            )
+                          : const Text(
+                              'Save demo enrollment',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton(
+                    onPressed: _saving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    style: outline,
+                    child: const Text('Cancel'),
+                  ),
+                ],
               ),
-              child: CheckboxListTile(
-                value: _consentGiven,
-                activeColor: OneDarkColors.blue,
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Consentement biométrique (Loi 09-08)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                subtitle: const Text(
-                  'L\'étudiant confirme avoir donné son consentement explicite pour la capture, le stockage et l\'extraction de ses données biométriques (embeddings faciaux).',
-                  style: TextStyle(fontSize: 11),
-                ),
-                onChanged: (val) {
-                  setState(() => _consentGiven = val ?? false);
-                },
-              ),
             ),
-            const SizedBox(height: 24),
-
-            // Extraction & Submit Button
-            ElevatedButton.icon(
-              onPressed: _isProcessing ? null : _submitEnrollment,
-              icon: _isProcessing
-                  ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                  : const Icon(Icons.cloud_upload),
-              label: Text(_isProcessing ? 'GÉNÉRATION EMBEDDINGS...' : 'ENREGISTRER & CALCULER EMBEDDINGS'),
-            ),
-          ],
+          ),
         ),
       ),
     );

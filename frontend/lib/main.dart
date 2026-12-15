@@ -21,11 +21,15 @@ class AreYouHereApp extends StatelessWidget {
       valueListenable: themeNotifier,
       builder: (context, currentThemeMode, child) {
         return MaterialApp(
-          title: 'Are You Here? - Reconnaissance Faciale',
+          title: 'AreYouHere',
           debugShowCheckedModeBanner: false,
           theme: OneDarkTheme.lightTheme,
           darkTheme: OneDarkTheme.darkTheme,
           themeMode: currentThemeMode,
+          // The custom light/dark themes are not fully lerp-compatible, so
+          // switch instantly instead of animating and throwing during the
+          // transition.
+          themeAnimationDuration: Duration.zero,
           home: const RootAuthRouter(),
         );
       },
@@ -45,6 +49,9 @@ class _RootAuthRouterState extends State<RootAuthRouter> {
 
   void _onLogout() async {
     await _repo.logout();
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -56,20 +63,34 @@ class _RootAuthRouterState extends State<RootAuthRouter> {
         final user = snapshot.data;
 
         if (user == null) {
-          return LoginScreen(
-            onLoginSuccess: () {
-              setState(() {});
-            },
+          return KeyedSubtree(
+            key: const ValueKey('login_screen'),
+            child: LoginScreen(
+              onLoginSuccess: () {
+                if (mounted) {
+                  setState(() {});
+                }
+              },
+            ),
           );
         }
 
         switch (user.role) {
           case UserRole.ADMIN:
-            return AdminDashboardScreen(onLogout: _onLogout);
+            return KeyedSubtree(
+              key: ValueKey('admin_${user.uid}'),
+              child: AdminDashboardScreen(onLogout: _onLogout),
+            );
           case UserRole.PROF:
-            return ProfHomeScreen(profUser: user, onLogout: _onLogout);
+            return KeyedSubtree(
+              key: ValueKey('prof_${user.uid}'),
+              child: ProfHomeScreen(profUser: user, onLogout: _onLogout),
+            );
           case UserRole.ETUDIANT:
-            return StudentAbsencesScreen(studentUser: user, onLogout: _onLogout);
+            return KeyedSubtree(
+              key: ValueKey('student_${user.uid}'),
+              child: StudentAbsencesScreen(studentUser: user, onLogout: _onLogout),
+            );
         }
       },
     );

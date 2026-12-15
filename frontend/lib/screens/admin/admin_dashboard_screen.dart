@@ -3,6 +3,7 @@ import '../../models/user_model.dart';
 import '../../services/app_repository.dart';
 import '../../theme/one_dark_theme.dart';
 import '../../widgets/one_dark_badge.dart';
+import '../../widgets/scan_face_icon.dart';
 
 import 'assignment_screen.dart';
 import 'facial_enrollment_screen.dart';
@@ -286,7 +287,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 if (user.role == UserRole.ETUDIANT)
                                   IconButton(
                                     tooltip: 'Enrôlement facial (Caméra/Galerie)',
-                                    icon: const Icon(Icons.face, color: OneDarkColors.blue),
+                                    icon: const ScanFaceIcon(size: 20, color: OneDarkColors.blue),
                                     onPressed: () async {
                                       await Navigator.push(
                                         context,

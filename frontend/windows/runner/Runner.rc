@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.sit2" "\0"
-            VALUE "FileDescription", "are_you_here" "\0"
+            VALUE "FileDescription", "AreYouHere" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "are_you_here" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.sit2. All rights reserved." "\0"
             VALUE "OriginalFilename", "are_you_here.exe" "\0"
-            VALUE "ProductName", "are_you_here" "\0"
+            VALUE "ProductName", "AreYouHere" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -20,6 +20,8 @@ class AppRepository {
   // --- STATE ---
   AppUser? _currentUser;
   final List<AppUser> _users = [];
+  final Map<String, String> _passwords = {};
+  static const String _defaultPassword = '123456';
   final List<Assignment> _assignments = [];
   final List<AttendanceSession> _sessions = [];
   final List<Presence> _presences = [];
@@ -226,22 +228,57 @@ class AppRepository {
   }
 
   // --- AUTHENTICATION ---
+  String _passwordFor(String uid) => _passwords[uid] ?? _defaultPassword;
+
   Future<AppUser> login(String email, String password) async {
     await Future.delayed(const Duration(milliseconds: 400)); // Simulate async auth
     final cleanEmail = email.trim().toLowerCase();
+    var isFallbackLogin = false;
     final found = _users.firstWhere(
       (u) => u.email.toLowerCase() == cleanEmail,
       orElse: () {
         // Simple demo quick fallback login by prefix if exact email not typed
+        isFallbackLogin = true;
         if (cleanEmail.contains('admin')) return _users[0];
         if (cleanEmail.contains('prof')) return _users[1];
         if (cleanEmail.contains('etudiant') || cleanEmail.contains('stud')) return _users[3];
         throw Exception('Identifiants incorrects. Utilisateur non trouvé.');
       },
     );
+
+    // The demo prefix shortcut stays forgiving, but a real account must use
+    // the password that may have been changed from the profile screen.
+    if (!isFallbackLogin && password != _passwordFor(found.uid)) {
+      throw Exception('Mot de passe incorrect.');
+    }
+
     _currentUser = found;
     _authStreamController.add(_currentUser);
     return found;
+  }
+
+  Future<void> changePassword({
+    required String uid,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 400));
+
+    final user = getUserById(uid);
+    if (user == null) {
+      throw Exception('Utilisateur introuvable.');
+    }
+    if (currentPassword != _passwordFor(uid)) {
+      throw Exception('Le mot de passe actuel est incorrect.');
+    }
+    if (newPassword.length < 6) {
+      throw Exception('Le nouveau mot de passe doit contenir au moins 6 caractères.');
+    }
+    if (newPassword == currentPassword) {
+      throw Exception('Le nouveau mot de passe doit être différent de l\'ancien.');
+    }
+
+    _passwords[uid] = newPassword;
   }
 
   Future<void> logout() async {

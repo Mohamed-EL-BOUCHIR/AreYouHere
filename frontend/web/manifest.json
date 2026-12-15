@@ -1,6 +1,6 @@
 {
-    "name": "are_you_here",
-    "short_name": "are_you_here",
+    "name": "AreYouHere",
+    "short_name": "AreYouHere",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

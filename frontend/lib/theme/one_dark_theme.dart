@@ -213,6 +213,36 @@ class OneDarkTheme {
           side: const BorderSide(color: OneDarkColors.lightBorder, width: 1),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: OneDarkColors.lightSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: OneDarkColors.lightBorder),
+        ),
+        titleTextStyle: const TextStyle(
+          color: OneDarkColors.lightTextHeader,
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+        ),
+        contentTextStyle: const TextStyle(
+          color: OneDarkColors.lightTextPrimary,
+          fontSize: 14,
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: OneDarkColors.lightSurface,
+        disabledColor: OneDarkColors.lightCard,
+        selectedColor: OneDarkColors.lightBlue,
+        secondarySelectedColor: OneDarkColors.lightBlue,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        labelStyle: const TextStyle(color: OneDarkColors.lightTextPrimary, fontSize: 12),
+        secondaryLabelStyle: const TextStyle(color: Colors.white, fontSize: 12),
+        brightness: Brightness.light,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(4),
+          side: const BorderSide(color: OneDarkColors.lightBorder),
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: OneDarkColors.lightCard,
@@ -254,6 +284,10 @@ class OneDarkTheme {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(6),
+          ),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
           ),
         ),
       ),

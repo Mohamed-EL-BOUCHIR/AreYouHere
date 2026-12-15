@@ -4,6 +4,7 @@ import '../../services/app_repository.dart';
 import '../../theme/one_dark_theme.dart';
 import '../../widgets/camera_simulation_widget.dart';
 import '../../widgets/one_dark_card.dart';
+import '../../widgets/scan_face_icon.dart';
 
 class FacialEnrollmentScreen extends StatefulWidget {
   final AppUser student;
@@ -198,7 +199,7 @@ class _FacialEnrollmentScreenState extends State<FacialEnrollmentScreen> {
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Icon(Icons.face, size: 32, color: OneDarkColors.blue),
+                                  const ScanFaceIcon(size: 32, color: OneDarkColors.blue),
                                   const SizedBox(height: 4),
                                   Text(
                                     '#${index + 1}',

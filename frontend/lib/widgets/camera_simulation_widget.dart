@@ -6,6 +6,7 @@ class CameraSimulationWidget extends StatefulWidget {
   final String title;
   final String subtitle;
   final bool isScanningMode;
+  final bool showFaceBoxes;
   final Function(String photoPath)? onPhotoCaptured;
   final VoidCallback? onScanTriggered;
 
@@ -14,6 +15,7 @@ class CameraSimulationWidget extends StatefulWidget {
     required this.title,
     required this.subtitle,
     this.isScanningMode = false,
+    this.showFaceBoxes = false,
     this.onPhotoCaptured,
     this.onScanTriggered,
   });
@@ -177,59 +179,61 @@ class _CameraSimulationWidgetState extends State<CameraSimulationWidget>
                 ),
               ),
 
-              // Simulated live face shapes & bounding boxes
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  return Stack(
-                    children: _detectedFaceBoxes.map((rectFraction) {
-                      final left = rectFraction.left * constraints.maxWidth;
-                      final top = rectFraction.top * constraints.maxHeight;
-                      final width = rectFraction.width * constraints.maxWidth;
-                      final height = rectFraction.height * constraints.maxHeight;
+              // Simulated live face shapes & bounding boxes (only if showFaceBoxes is enabled)
+              if (widget.showFaceBoxes)
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    return Stack(
+                      children: _detectedFaceBoxes.map((rectFraction) {
+                        final left = rectFraction.left * constraints.maxWidth;
+                        final top = rectFraction.top * constraints.maxHeight;
+                        final width = rectFraction.width * constraints.maxWidth;
+                        final height = rectFraction.height * constraints.maxHeight;
 
-                      return Positioned(
-                        left: left,
-                        top: top,
-                        width: width,
-                        height: height,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: _isScanning ? OneDarkColors.green : OneDarkColors.yellow,
-                              width: 2,
+                        return Positioned(
+                          left: left,
+                          top: top,
+                          width: width,
+                          height: height,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: _isScanning ? OneDarkColors.green : OneDarkColors.yellow,
+                                width: 2,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Stack(
-                            children: [
-                              Positioned(
-                                top: 4,
-                                left: 4,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                  color: Colors.black.withOpacity(0.7),
-                                  child: Text(
-                                    _isScanning ? 'TensorFlow FaceNet 94%' : 'Visage détecté',
-                                    style: TextStyle(
-                                      color: _isScanning ? OneDarkColors.green : OneDarkColors.yellow,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      fontFamily: 'monospace',
+                            child: Stack(
+                              children: [
+                                Positioned(
+                                  top: 4,
+                                  left: 4,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                    color: Colors.black.withValues(alpha: 0.7),
+                                    child: Text(
+                                      _isScanning ? 'TensorFlow FaceNet 94%' : 'Visage détecté',
+                                      style: TextStyle(
+                                        color: _isScanning ? OneDarkColors.green : OneDarkColors.yellow,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.bold,
+                                        fontFamily: 'monospace',
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    }).toList(),
-                  );
-                },
-              ),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
 
-              // Animated Scanning Laser Line
-              AnimatedBuilder(
+              // Animated Scanning Laser Line (only if showFaceBoxes is enabled)
+              if (widget.showFaceBoxes)
+                AnimatedBuilder(
                 animation: _scanAnimation,
                 builder: (context, child) {
                   return Positioned(

@@ -1,0 +1,485 @@
+\documentclass[a4paper,12pt]{report}
+
+%%%%%%%%%%%%
+% Packages %
+%%%%%%%%%%%%
+\usepackage[french]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+
+\usepackage{geometry}
+\geometry{left=2.5cm,right=2.5cm,top=2cm,bottom=2.5cm}
+
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{wallpaper}
+
+\usepackage{booktabs}
+\usepackage[table]{xcolor}
+\usepackage{colortbl}
+
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit, backgrounds, calc}
+\usepackage{qrcode}
+
+\definecolor{FSTblue}{RGB}{0,102,204}
+\definecolor{tablehead}{RGB}{240,244,250}
+\definecolor{codebg}{RGB}{247,248,250}
+\definecolor{codeframe}{RGB}{210,215,225}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  urlcolor=FSTblue,
+  citecolor=FSTblue,
+  pdftitle={Rapport d'Avancement S1 - Gestion des absences par reconnaissance faciale}
+}
+
+% Configuration francaise
+\frenchbsetup{StandardLists=true}
+\addto\captionsfrench{\renewcommand{\contentsname}{Table des matières}}
+
+% Macro : une maquette dans une minipage (utilisable par paires)
+\newcommand{\mq}[2]{%
+  \begin{minipage}[t]{0.44\textwidth}
+    \centering
+    \IfFileExists{./imgs/maquettes/#1}{%
+      \includegraphics[width=\textwidth, height=9.5cm, keepaspectratio]{./imgs/maquettes/#1}}{%
+      \fbox{\parbox[c][6cm][c]{0.9\linewidth}{\centering
+        \textbf{CAPTURE À INSÉRER}\\[1ex]{\scriptsize\ttfamily\detokenize{#1}}}}}%
+    \par\vspace{4pt}\small #2
+  \end{minipage}}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Custom Title Page Setup  %
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newcommand*{\makeCustomTitle}{
+    \newgeometry{margin=2.5cm}
+    \begin{titlepage}
+        \ThisLRCornerWallPaper{1.2}{./background.jpg}
+
+        \setlength{\parindent}{0pt}
+
+        \begin{minipage}[t][0.25\textheight]{\textwidth}
+            \begin{center}
+                \includegraphics[height=0.15\textheight]{./LOGO_FSTM.png}
+            \end{center}
+
+            \vspace{2ex}
+
+            \begin{center}
+                {
+                    \scshape
+                    {\LARGE Université Cadi Ayyad\\}
+                    {\Large Faculté des Sciences et Techniques de Marrakech\\[1ex]}
+                    {\large Département d'Informatique}
+                }
+            \end{center}
+        \end{minipage}
+
+        \begin{minipage}{\textwidth}
+            \vspace{0.10\textheight}
+            \begin{center}
+                {\bfseries\huge Rapport d'Avancement : Semaine 1}\\[2ex]
+                {\bfseries\Large Gestion des absences par reconnaissance faciale}\\[1.5ex]
+                {\large Maquettes des interfaces et répartition des tâches}
+            \end{center}
+            \vspace{3ex}
+        \end{minipage}
+
+        \begin{center}
+            {\Large Module : Programmation Mobile}
+
+            \vfill
+
+            \begin{tabular}{@{}p{0.85\textwidth}@{}}
+                \begin{minipage}[t]{0.85\textwidth}
+                    \large
+                    \textbf{Réalisé par}\\
+                    Mohamed \textsc{EL BOUCHIR}\\
+                    Amine \textsc{JABRANE}\\
+                    Mohamed \textsc{SOUABNI}\\
+                    Mohamed \textsc{ZARMOUNI}\\[0.8ex]
+                \end{minipage}
+            \end{tabular}
+
+            \vfill
+
+            {\large 8 décembre 2026}
+        \end{center}
+    \end{titlepage}
+    \restoregeometry
+}
+
+%%%%%%%%%%%%
+% Document %
+%%%%%%%%%%%%
+\begin{document}
+
+\makeCustomTitle
+
+\tableofcontents
+\newpage
+
+%============================================================
+\chapter{Bilan de la semaine et évolution technique}
+%============================================================
+
+\section{Objectifs de la Semaine 1}
+
+À la suite de la validation du Cahier des Charges (1\textsuperscript{er} décembre 2026), cette première semaine de travail a été consacrée à la préparation concrète du développement :
+
+\begin{itemize}[leftmargin=1.5em, itemsep=3pt]
+  \item \textbf{Conception des maquettes d'interfaces} : réalisation des écrans principaux pour les trois rôles de l'application (Administrateur, Professeur, Étudiant).
+  \item \textbf{Mise à jour du choix technologique Frontend} : passage d'Android natif (Kotlin / XML / CameraX / Retrofit) à \textbf{Flutter} afin d'accélérer le développement de l'interface utilisateur et d'unifier les composants.
+  \item \textbf{Répartition détaillée des tâches} : découpage précis des 33 tâches Frontend entre les deux développeurs mobiles, ainsi que la définition des responsabilités pour les pôles Intelligence Artificielle et Backend.
+  \item \textbf{Mise en place du dépôt GitHub} : centralisation du code source et de la documentation sur le dépôt \texttt{AreYouHere}.
+\end{itemize}
+
+\section{Mise à jour de l'architecture technique}
+
+L'architecture globale client-serveur reste inchangée dans son principe, mais la couche cliente est désormais implémentée sous \textbf{Flutter (Dart)} :
+
+\begin{center}
+  \textbf{Application Mobile Flutter} $\leftrightarrow$ \textbf{API REST FastAPI (Python + OpenCV : YuNet / SFace)} $\leftrightarrow$ \textbf{Firebase (Auth, Firestore, Storage, FCM)}
+\end{center}
+
+Le backend \textbf{FastAPI} et les services \textbf{Firebase} (Authentication, Cloud Firestore, Firebase Storage, Firebase Cloud Messaging) demeurent conformes au Cahier des Charges, tandis que le moteur de vision par ordinateur repose sur le framework \textbf{OpenCV} avec les modèles \textbf{YuNet} (détection de visages) et \textbf{SFace} (reconnaissance faciale).
+
+\section{Séparation des responsabilités Frontend / Backend et IA}
+
+Afin d'éviter toute duplication de logique métier ou de traitement biométrique, les responsabilités entre l'application Flutter et les services serveur (FastAPI + OpenCV) ont été strictement cloisonnées :
+
+\begin{table}[H]
+  \centering
+  \caption{Séparation des responsabilités entre Frontend et Backend / IA}
+  \label{tab:separation}
+  \small
+  \begin{tabularx}{\textwidth}{X >{\centering\arraybackslash}p{2.2cm} >{\centering\arraybackslash}p{2.6cm}}
+    \toprule
+    \rowcolor{tablehead}
+    \textbf{Fonctionnalité} & \textbf{Frontend (Flutter)} & \textbf{Backend / IA} \\
+    \midrule
+    Interface de connexion et Firebase Auth & \checkmark & \\
+    Vérification des jetons ID (JWT Firebase) & & \checkmark \\
+    Capture caméra et importation de photos & \checkmark & \\
+    Détection de visages et extraction d'embeddings & & \checkmark \\
+    Calcul de similarité faciale & & \checkmark \\
+    Affichage des résultats de reconnaissance & \checkmark & \\
+    Interface de correction manuelle des présences & \checkmark & \\
+    Logique métier des absences et persistance Firestore & & \checkmark \\
+    Contrôle d'autorisation par rôle & & \checkmark \\
+    Réception et affichage des notifications & \checkmark & \\
+    Génération et envoi des notifications (FCM) & & \checkmark \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+L'application Flutter n'embarque aucun modèle de reconnaissance faciale et ne manipule jamais directement les vecteurs biométriques (\textit{embeddings}) : elle transmet les captures autorisées à l'API FastAPI et restitue les statuts renvoyés par le serveur.
+
+%============================================================
+\chapter{Maquettes des interfaces}
+%============================================================
+
+\section{Présentation des maquettes réalisées}
+
+Les huit maquettes présentées ci-dessous constituent les interfaces de référence validées durant la Semaine 1. Elles couvrent le flux d'authentification ainsi que les écrans principaux des espaces Administrateur, Professeur et Étudiant.
+
+\section{Authentification et espace Administrateur}
+
+\begin{figure}[H]
+  \centering
+  \mq{login.jpeg}{01 : Écran de connexion (Login)}
+  \hfill
+  \mq{admin_accounts_dash.jpeg}{02 : Admin : Gestion des comptes}
+  \caption{Maquettes de connexion et de gestion des comptes administrateur}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \mq{admin_enrollement_facial_etud.jpeg}{03 : Admin : Enrôlement facial d'un étudiant}
+  \caption{Maquette d'enrôlement facial (capture/import de 5 à 10 photos et consentement)}
+\end{figure}
+
+\section{Espace Professeur}
+
+\begin{figure}[H]
+  \centering
+  \mq{prof_dash.jpeg}{04 : Professeur : Tableau de bord}
+  \hfill
+  \mq{prof_interface_gestion_presence.jpeg}{05 : Professeur : Appel par caméra}
+  \caption{Maquettes de l'accueil professeur et de l'interface d'appel par caméra}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \mq{prof_manual_sasie.jpeg}{06 : Professeur : Saisie manuelle des présences}
+  \caption{Maquette de correction manuelle des statuts de présence}
+\end{figure}
+
+\section{Espace Étudiant}
+
+\begin{figure}[H]
+  \centering
+  \mq{dash_etu.jpeg}{07 : Étudiant : Consultation des absences}
+  \hfill
+  \mq{etudiant_deposer_reclamation.jpeg}{08 : Étudiant : Dépôt d'une réclamation}
+  \caption{Maquettes de l'espace étudiant : consultation et réclamation}
+\end{figure}
+
+%============================================================
+\chapter{Répartition des tâches de l'équipe}
+%============================================================
+
+\section{Vue d'ensemble par membre}
+
+L'équipe de 4 étudiants est répartie sur trois pôles complémentaires :
+
+\begin{table}[H]
+  \centering
+  \caption{Répartition générale des pôles par membre}
+  \label{tab:equipe}
+  \small
+  \begin{tabularx}{\textwidth}{>{\leavevmode\bfseries}p{4.0cm} p{3.4cm} X}
+    \toprule
+    \rowcolor{tablehead}
+    Membre & Rôle & Périmètre principal \\
+    \midrule
+    Mohamed EL BOUCHIR & Développeur 1 (Frontend) & Socle Flutter, Authentification, Espace Admin (17 tâches) \\
+    \midrule
+    Amine JABRANE & Développeur 2 (Frontend) & Espace Professeur, Espace Étudiant, Notifications FCM (16 tâches) \\
+    \midrule
+    Mohamed SOUABNI & Développeur 3 (IA) & Conversion vidéo/images, détection (YuNet) et reconnaissance faciale (SFace) sous OpenCV (10 tâches) \\
+    \midrule
+    Mohamed ZARMOUNI & Développeur 4 (Backend) & API REST FastAPI, Cloud Firestore, Storage, logique métier et gestion des utilisateurs (12 tâches) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Développeur 1 : Mohamed EL BOUCHIR}
+
+Le Développeur 1 est chargé des fondations techniques partagées de l'application Flutter, de l'authentification et de l'ensemble du module Administrateur (17 tâches : 5 faciles, 11 moyennes, 1 difficile) :
+
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Socle technique partagé} : mise en place du projet Flutter, de l'arborescence, du thème graphique, du routage et du client HTTP avec injection automatique du jeton Firebase.
+  \item \textbf{Authentification et rôles} : connexion via Firebase Authentication, redirection automatique selon le rôle (Admin, Professeur, Étudiant) et gestion de session.
+  \item \textbf{Espace Administrateur} : interfaces CRUD pour les comptes, affectation des étudiants aux professeurs et enrôlement facial (caméra ou galerie de 5 à 10 photos avec consentement).
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{Tâches du Développeur 1 : Modules A, B et C}
+  \label{tab:dev1}
+  \small
+  \begin{tabularx}{\textwidth}{p{1.5cm} X p{2.2cm}}
+    \toprule
+    \rowcolor{tablehead}
+    \textbf{ID} & \textbf{Tâche} & \textbf{Difficulté} \\
+    \midrule
+    \multicolumn{3}{l}{\textbf{Module A : Fondation du projet}} \\
+    \midrule
+    FE-01 & Initialiser le projet Flutter & Facile \\
+    FE-02 & Configurer l'arborescence des dossiers & Facile \\
+    FE-03 & Créer le thème partagé et les composants UI réutilisables & Moyenne \\
+    FE-04 & Configurer la navigation (routes) & Moyenne \\
+    FE-05 & Configurer le client HTTP et la gestion des jetons (tokens) & Moyenne \\
+    \midrule
+    \multicolumn{3}{l}{\textbf{Module B : Authentification}} \\
+    \midrule
+    FE-06 & Écran de connexion (Login) & Facile \\
+    FE-07 & Intégration de Firebase Authentication & Moyenne \\
+    FE-08 & Navigation basée sur le rôle (Admin, Prof, Étudiant) & Moyenne \\
+    FE-09 & Gestion de session et déconnexion & Moyenne \\
+    \midrule
+    \multicolumn{3}{l}{\textbf{Module C : Espace Admin}} \\
+    \midrule
+    FE-10 & Écran de gestion des comptes & Moyenne \\
+    FE-11 & Création d'un compte professeur & Facile \\
+    FE-12 & Création d'un compte étudiant & Facile \\
+    FE-13 & Modification et suppression des comptes & Moyenne \\
+    FE-14 & Enrôlement facial via la caméra & Difficile \\
+    FE-15 & Importation de 5 à 10 photos depuis la galerie & Moyenne \\
+    FE-16 & Confirmation du consentement et validation des photos & Moyenne \\
+    FE-17 & Affectation des étudiants aux professeurs & Moyenne \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Développeur 2 : Amine JABRANE}
+
+Le Développeur 2 prend en charge les fonctionnalités cœur de l'application côté Professeur et côté Étudiant (16 tâches : 5 faciles, 8 moyennes, 3 difficiles) :
+
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Séances et appel par caméra (Professeur)} : ouverture et clôture de séance, aperçu caméra, envoi des captures à l'API de reconnaissance et affichage dynamique des présences.
+  \item \textbf{Suivi et corrections (Professeur)} : saisie manuelle pour corriger les statuts ou trancher les cas « à vérifier », consultation de l'historique et traitement des réclamations.
+  \item \textbf{Espace Étudiant} : consultation des présences par professeur et séance, dépôt de réclamations textuelles et réception des notifications push via FCM.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{Tâches du Développeur 2 : Modules D et E}
+  \label{tab:dev2}
+  \small
+  \begin{tabularx}{\textwidth}{p{1.5cm} X p{2.2cm}}
+    \toprule
+    \rowcolor{tablehead}
+    \textbf{ID} & \textbf{Tâche} & \textbf{Difficulté} \\
+    \midrule
+    \multicolumn{3}{l}{\textbf{Module D : Espace Professeur}} \\
+    \midrule
+    FE-18 & Écran d'accueil professeur & Facile \\
+    FE-19 & Démarrer une séance d'appel & Moyenne \\
+    FE-20 & Aperçu caméra et capture d'images & Difficile \\
+    FE-21 & Envoi des images capturées vers l'API de reconnaissance & Difficile \\
+    FE-22 & Affichage dynamique des résultats de présence & Moyenne \\
+    FE-23 & Correction manuelle des présences & Moyenne \\
+    FE-24 & Clôture d'une séance d'appel & Moyenne \\
+    FE-25 & Écran d'historique des séances & Facile \\
+    FE-26 & Écran de détail d'une séance & Facile \\
+    FE-27 & Écran des réclamations étudiantes & Moyenne \\
+    FE-28 & Acceptation ou refus des réclamations & Moyenne \\
+    \midrule
+    \multicolumn{3}{l}{\textbf{Module E : Espace Étudiant}} \\
+    \midrule
+    FE-29 & Écran de sélection du professeur & Facile \\
+    FE-30 & Consultation des présences et absences & Moyenne \\
+    FE-31 & Dépôt d'une réclamation & Moyenne \\
+    FE-32 & Écran des notifications & Facile \\
+    FE-33 & Intégration de Firebase Cloud Messaging (FCM) & Difficile \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Développeur 3 : Mohamed SOUABNI (Intelligence Artificielle)}
+
+Le Développeur 3 est responsable de l'ensemble de la chaîne de traitement d'image et de reconnaissance faciale (10 tâches : 2 faciles, 5 moyennes, 3 difficiles) :
+
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Extraction d'images (Vidéo / Caméra $\rightarrow$ Frames)} : découpage et prétraitement des flux ou séquences d'images envoyés par l'application mobile.
+  \item \textbf{Détection et alignement des visages} : localisation et recadrage des visages présents sur chaque image via le modèle \textbf{YuNet} intégré à \textbf{OpenCV}.
+  \item \textbf{Extraction d'embeddings et reconnaissance} : génération des vecteurs caractéristiques et comparaison faciale avec le modèle \textbf{SFace} sous \textbf{OpenCV} lors de l'enrôlement et de l'appel.
+  \item \textbf{Calcul de similarité et calibration des seuils} : comparaison par similarité cosinus avec les embeddings des étudiants affectés au professeur, et classification en \texttt{PRESENT}, \texttt{A\_VERIFIER} ou \texttt{ABSENT}.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{Tâches du Développeur 3 : Modules F et G (Pôle IA)}
+  \label{tab:dev3}
+  \small
+  \begin{tabularx}{\textwidth}{p{1.5cm} X p{2.2cm}}
+    \toprule
+    \rowcolor{tablehead}
+    \textbf{ID} & \textbf{Tâche} & \textbf{Difficulté} \\
+    \midrule
+    \multicolumn{3}{l}{\textbf{Module F : Prétraitement et détection de visages}} \\
+    \midrule
+    IA-01 & Extraction d'images depuis flux vidéo / captures caméra & Moyenne \\
+    IA-02 & Prétraitement et normalisation des images (résolution, éclairage) & Facile \\
+    IA-03 & Détection et alignement des visages avec \textbf{OpenCV (YuNet)} & Moyenne \\
+    IA-04 & Validation qualité et filtrage des photos d'enrôlement (5 à 10 photos) & Moyenne \\
+    \midrule
+    \multicolumn{3}{l}{\textbf{Module G : Embeddings et reconnaissance faciale}} \\
+    \midrule
+    IA-05 & Chargement et configuration du modèle \textbf{OpenCV (SFace)} & Moyenne \\
+    IA-06 & Extraction et agrégation des embeddings d'enrôlement par étudiant & Difficile \\
+    IA-07 & Calcul de similarité cosinus face aux étudiants affectés au professeur & Difficile \\
+    IA-08 & Calibration des seuils (\texttt{PRESENT}, \texttt{A\_VERIFIER}, \texttt{ABSENT}) & Difficile \\
+    IA-09 & Intégration du module IA dans les services appelés par FastAPI & Moyenne \\
+    IA-10 & Tests de précision et évaluation sur jeu d'images de référence & Facile \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Développeur 4 : Mohamed ZARMOUNI (Backend et Base de données)}
+
+Le Développeur 4 assure la mise en place de l'API serveur, de la persistance des données et de la logique applicative (12 tâches : 3 faciles, 7 moyennes, 2 difficiles) :
+
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{API REST FastAPI} : conception et exposition des routes sécurisées pour les trois rôles (Admin, Professeur, Étudiant).
+  \item \textbf{Sécurité et vérification Firebase} : intégration du SDK \texttt{firebase-admin} pour valider les jetons JWT Firebase Auth et appliquer le contrôle d'accès par rôle.
+  \item \textbf{Base de données Cloud Firestore et Storage} : modélisation et accès aux collections principales (\texttt{utilisateurs}, \texttt{photos\_etudiants}, \texttt{affectations}, \texttt{seances}, \texttt{presences}, \texttt{reclamations}, \texttt{notifications}) et stockage sécurisé des photos d'enrôlement.
+  \item \textbf{Logique métier et notifications} : gestion des comptes, affectations, cycle de vie des séances, traitement des réclamations et déclenchement des notifications push via \textbf{FCM}.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{Tâches du Développeur 4 : Modules H et I (Pôle Backend)}
+  \label{tab:dev4}
+  \small
+  \begin{tabularx}{\textwidth}{p{1.5cm} X p{2.2cm}}
+    \toprule
+    \rowcolor{tablehead}
+    \textbf{ID} & \textbf{Tâche} & \textbf{Difficulté} \\
+    \midrule
+    \multicolumn{3}{l}{\textbf{Module H : Architecture serveur, sécurité et base de données}} \\
+    \midrule
+    BE-01 & Initialiser le projet FastAPI et structurer les routeurs et schémas Pydantic & Facile \\
+    BE-02 & Configurer le SDK \texttt{firebase-admin} (Auth, Firestore, Storage, FCM) & Moyenne \\
+    BE-03 & Implémenter le middleware de vérification JWT et le contrôle d'accès par rôle & Difficile \\
+    BE-04 & Structurer les collections Firestore et les règles d'indexation & Moyenne \\
+    \midrule
+    \multicolumn{3}{l}{\textbf{Module I : Logique métier et endpoints REST}} \\
+    \midrule
+    BE-05 & Endpoints CRUD de gestion des comptes (Admin) & Facile \\
+    BE-06 & Endpoints d'affectation des étudiants aux professeurs & Moyenne \\
+    BE-07 & Endpoint d'enrôlement facial (upload Storage + stockage des embeddings) & Difficile \\
+    BE-08 & Gestion des séances (démarrage, initialisation \texttt{ABSENT}, clôture, historique) & Moyenne \\
+    BE-09 & Endpoint d'appel caméra (liaison IA) et correction manuelle des présences & Moyenne \\
+    BE-10 & Endpoints de dépôt et de traitement des réclamations étudiantes & Moyenne \\
+    BE-11 & Service de génération et d'envoi des notifications push via FCM & Moyenne \\
+    BE-12 & Documentation OpenAPI (Swagger) et tests des endpoints & Facile \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+%============================================================
+\chapter{Dépôt GitHub et planning officiel}
+%============================================================
+
+\section{Dépôt GitHub du projet}
+
+L'ensemble du code source (application Flutter, backend FastAPI, module IA et rapports d'avancement) est hébergé sur le dépôt GitHub suivant :
+
+\begin{tcolorbox}[colback=codebg, colframe=codeframe, boxrule=0.7pt, arc=2pt, left=10pt, right=10pt, top=10pt, bottom=10pt]
+  \begin{center}
+    \textbf{Dépôt GitHub : AreYouHere (wach nta hna ?)}\\[1ex]
+    \url{https://github.com/mohamed-el-bouchir/AreYouHere}\\[2ex]
+    \qrcode[height=3.5cm]{https://github.com/mohamed-el-bouchir/AreYouHere}\\[1ex]
+    {\small\textit{Scanner le QR code pour accéder directement au dépôt}}
+  \end{center}
+\end{tcolorbox}
+
+\section{Planning officiel du module}
+
+Conformément aux directives de l'encadrant, le développement et la finalisation du projet s'articulent autour du planning hebdomadaire suivant :
+
+\begin{table}[H]
+  \centering
+  \caption{Planning officiel d'avancement du projet}
+  \label{tab:planning}
+  \small
+  \begin{tabularx}{\textwidth}{>{\leavevmode\bfseries}p{3.6cm} X}
+    \toprule
+    \rowcolor{tablehead}
+    Période & Objectifs et livrables \\
+    \midrule
+    Semaine du 07/12 & Conception et réalisation des maquettes avec Flutter. \\
+    \midrule
+    Semaine du 14/12 & Intégration des bases de données (Firebase et API) ainsi que du module d'intelligence artificielle. \\
+    \midrule
+    Semaine du 21/12 & Finalisation et test des différentes fonctionnalités. \\
+    \midrule
+    Semaine du 28/12 & Présentation et démonstration des projets. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\end{document}

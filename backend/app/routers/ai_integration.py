@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.orm import Session
 
 from app.ai.schemas.face_detection import FaceDetectionEvent, FaceDetectionResponse
@@ -12,6 +12,10 @@ from app.database.connection import get_db
 from app.dependencies.authorization import get_current_professor
 from app.models.professor import Professor
 from app.services.attendance_service import AttendanceService
+from app.services.automatic_attendance_service import (
+    AutomaticAttendanceService,
+    get_automatic_attendance_service,
+)
 from app.utils.exceptions import BadRequestError
 
 router = APIRouter(prefix="/ai", tags=["AI"])
@@ -61,13 +65,18 @@ async def receive_face_detection(event: FaceDetectionEvent) -> FaceDetectionResp
     summary="Analyze a class video (professors only)",
     description=(
         "Run the internal YuNet + SFace pipeline on an uploaded MP4 video and return "
-        "face detection and embedding statistics. The endpoint never identifies students "
-        "and never marks attendance. ONNX model weights must be installed in AI_MODELS_DIR."
+        "face detection and embedding statistics. When session_id is provided, detected "
+        "faces are matched against enrolled students' profile photos, PRESENT/ABSENT "
+        "records are applied to the active session after the full video is processed, "
+        "and the response includes present, absent, unknown and manual-verification "
+        "results. Without session_id, only statistics are returned and no attendance is "
+        "modified. ONNX model weights must be installed in AI_MODELS_DIR."
     ),
     responses={
-        400: {"description": "Video file is empty"},
+        400: {"description": "Video file is empty or session is not active"},
         401: {"description": "Missing or invalid authentication token"},
-        403: {"description": "Professor role required"},
+        403: {"description": "Professor role required or course not assigned"},
+        404: {"description": "Attendance session not found"},
         413: {"description": "Video exceeds the maximum allowed size"},
         415: {"description": "Only MP4 videos are accepted"},
         422: {"description": "Video could not be processed or has no usable frames"},
@@ -76,7 +85,13 @@ async def receive_face_detection(event: FaceDetectionEvent) -> FaceDetectionResp
 )
 async def analyze_video(
     file: UploadFile = File(...),
+    session_id: int | None = Form(default=None, gt=0),
     professor: Professor = Depends(get_current_professor),
     service: VideoAnalysisService = Depends(get_video_analysis_service),
+    attendance_service: AutomaticAttendanceService = Depends(
+        get_automatic_attendance_service
+    ),
 ) -> VideoAnalysisResponse:
-    return await service.analyze_upload(file)
+    if session_id is None:
+        return await service.analyze_upload(file)
+    return await attendance_service.analyze_upload(file, session_id)

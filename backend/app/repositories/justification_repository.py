@@ -41,7 +41,7 @@ class JustificationRepository:
         )
         return self.db.execute(stmt).unique().scalar_one_or_none()
 
-    def list(
+    def list_justifications(
         self,
         *,
         student_id: int | None = None,

@@ -1,4 +1,7 @@
+import mimetypes
+
 from fastapi import APIRouter, Depends
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
@@ -14,6 +17,8 @@ from app.schemas.auth import (
 from app.schemas.common import Message
 from app.schemas.user import UserRead
 from app.services.auth_service import AuthService
+from app.utils.exceptions import NotFoundError
+from app.utils.files import resolve_document
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -56,6 +61,21 @@ def logout(
         payload.refresh_token if payload else None,
     )
     return Message(detail="Logged out successfully")
+
+
+@router.get(
+    "/me/photo",
+    summary="Download the current user's profile photo",
+    response_class=FileResponse,
+)
+def my_photo(user: User = Depends(get_current_user)) -> FileResponse:
+    if not user.photo_path:
+        raise NotFoundError("This account has no profile photo")
+    path = resolve_document(user.photo_path)
+    if not path.is_file():
+        raise NotFoundError("Profile photo not found")
+    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    return FileResponse(path, media_type=media_type, filename=path.name)
 
 
 @router.get(

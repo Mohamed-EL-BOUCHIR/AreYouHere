@@ -1,4 +1,7 @@
+import mimetypes
+
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from fastapi.exceptions import RequestValidationError
 from pydantic import EmailStr, ValidationError
 from sqlalchemy.orm import Session
@@ -21,7 +24,8 @@ from app.schemas.student import StudentRead
 from app.services.academic_service import AcademicService
 from app.services.admin_service import AdminService
 from app.services.user_service import UserService
-from app.utils.files import read_upload_limited
+from app.utils.exceptions import NotFoundError
+from app.utils.files import read_upload_limited, resolve_document
 from app.utils.pagination import PageParams
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
@@ -123,6 +127,26 @@ def list_users(
     return Page[AdminUserRead].create(
         [AdminUserRead.model_validate(item) for item in items], total, page.page, page.size
     )
+
+
+@router.get(
+    "/users/{user_id}/photo",
+    summary="Download an account profile photo",
+    response_class=FileResponse,
+)
+def get_user_photo(
+    user_id: int,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    user = UserService(db).get_user(user_id)
+    if not user.photo_path:
+        raise NotFoundError("This account has no profile photo")
+    path = resolve_document(user.photo_path)
+    if not path.is_file():
+        raise NotFoundError("Profile photo not found")
+    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    return FileResponse(path, media_type=media_type, filename=path.name)
 
 
 @router.get(

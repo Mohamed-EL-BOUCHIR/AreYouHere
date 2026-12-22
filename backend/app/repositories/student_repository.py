@@ -35,7 +35,7 @@ class StudentRepository:
         stmt = select(Student).where(Student.student_number == student_number)
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def list(
+    def list_students(
         self,
         *,
         search: str | None = None,

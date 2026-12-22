@@ -29,7 +29,7 @@ class ProfessorRepository:
         stmt = select(Professor).where(Professor.employee_number == employee_number)
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def list(
+    def list_professors(
         self,
         *,
         search: str | None = None,

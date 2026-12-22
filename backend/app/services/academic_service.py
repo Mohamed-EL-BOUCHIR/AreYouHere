@@ -27,7 +27,7 @@ class AcademicService:
         self.enrollments = EnrollmentRepository(db)
 
     def list_groups(self) -> list[AcademicGroup]:
-        return self.groups.list()
+        return self.groups.list_groups()
 
     def get_group(self, group_id: int) -> AcademicGroup:
         group = self.groups.get_by_id(group_id)
@@ -76,7 +76,7 @@ class AcademicService:
         offset: int = 0,
         limit: int = 20,
     ) -> tuple[list[Course], int]:
-        return self.courses.list(
+        return self.courses.list_courses(
             search=search,
             professor_id=professor_id,
             is_active=is_active,

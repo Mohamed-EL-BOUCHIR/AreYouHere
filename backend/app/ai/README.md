@@ -10,9 +10,10 @@ OpenCV ONNX models:
 - **OpenCV** — video reading, frame sampling at about 2 FPS, ONNX inference on CPU
   and JSON report generation.
 
-The module detects faces and generates embeddings. It does not identify students and
-never marks attendance automatically; identity matching and attendance validation are
-left to a later controlled integration.
+The module detects faces and generates embeddings. When a video is analyzed for an
+active attendance session, detected face embeddings are compared with the registered
+profile photos of enrolled students to identify them and record attendance through the
+existing attendance service. Embeddings are never persisted.
 
 ## Directory layout
 
@@ -28,9 +29,11 @@ backend/app/ai/
 ├── scripts/                  # developer scripts
 ├── services/
 │   ├── face_embedding_service.py
+│   ├── face_matching_service.py      # reference matching and classification
 │   ├── face_recognition_service.py   # disabled provider boundary
 │   ├── video_analysis_service.py     # upload validation and execution
-│   └── video_pipeline.py             # YuNet + SFace pipeline
+│   ├── video_pipeline.py             # YuNet + SFace pipeline
+│   └── video_upload.py               # shared validated temporary upload
 └── utils/paths.py            # module-relative asset and model paths
 ```
 
@@ -61,6 +64,7 @@ Sources: [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_dete
 | `AI_TARGET_FPS` | `2` | Video sampling rate |
 | `AI_DETECTION_THRESHOLD` | `0.8` | YuNet confidence threshold |
 | `AI_RECOGNITION_THRESHOLD` | `0.363` | SFace cosine threshold (LFW reference, not validated in class) |
+| `AI_RECOGNITION_MARGIN` | `0.05` | Minimum gap between best and second candidate before classifying as ambiguous |
 
 YuNet uses NMS `0.3` and top-k `5000`. Portraits are resized proportionally to a
 maximum of 480 pixels; videos keep their original resolution.
@@ -68,11 +72,18 @@ maximum of 480 pixels; videos keep their original resolution.
 ## API
 
 - `POST /api/v1/ai/analyze-video` — authenticated professors upload an MP4 file in the
-  multipart field `file` (maximum 50 MB by default). The endpoint returns the global
-  and per-frame statistics as JSON: face counts, valid and failed embeddings, timings
-  and extraction success rate. It returns `400` for an empty file, `413` when too
-  large, `415` for non-MP4 files, `422` when the video cannot be processed or has no
-  usable frames, and `503` when the models are unavailable.
+  multipart field `file` (maximum 50 MB by default) with an optional `session_id` form
+  field. Without `session_id`, the endpoint returns global and per-frame statistics as
+  JSON: face counts, valid and failed embeddings, timings and extraction success rate.
+  With `session_id`, the session must be active and owned by the professor; enrolled
+  students' profile photos are embedded and compared to detected faces. The response
+  adds present students with similarity scores and detection timestamps, absent
+  students, unknown faces, and students requiring manual verification (ambiguous match
+  or unavailable reference photo). Attendance is written only after the complete video
+  is processed, and existing records are skipped. It returns `400` for an empty file or
+  inactive session, `404` for an unknown session, `413` when too large, `415` for
+  non-MP4 files, `422` when the video cannot be processed or has no usable frames, and
+  `503` when the models are unavailable.
 - `POST /api/v1/ai/face-detection` — existing disabled provider boundary. It returns
   `503` unless `AI_INTEGRATION_ENABLED=true` and a verified provider is configured.
 
@@ -99,9 +110,11 @@ python -m app.ai.scripts.recognize_faces
 
 ## Limitations
 
-Repeated detections do not represent distinct students. Collective matching with
-adapted data, attendance-call logic and human validation remain to be implemented. A
-person who is not detected must not be automatically declared absent.
+Matching only considers students enrolled in the session's course. Repeated detections
+of the same face are aggregated per student; a student is marked absent only after the
+full video is processed and only when they are not flagged for manual verification.
+Ambiguous matches and unreadable reference photos require professor review, and the
+default SFace threshold may need calibration with authorized classroom data.
 
 Never commit `.venv/`, ONNX weights, personal data, identifying videos, embeddings,
 sensitive results or secrets. Use authorized test data, provide a manual fallback and

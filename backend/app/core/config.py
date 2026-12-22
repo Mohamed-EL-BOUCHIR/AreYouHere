@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     AI_TARGET_FPS: int = 2
     AI_DETECTION_THRESHOLD: float = 0.8
     AI_RECOGNITION_THRESHOLD: float = 0.363
+    AI_RECOGNITION_MARGIN: float = 0.05
 
     ADMIN_EMAIL: str | None = None
     ADMIN_PASSWORD: str | None = None

@@ -5,26 +5,29 @@ AreYouHere is a university attendance management platform with a Flutter client 
 ## Features
 
 ### Frontend (`frontend/`)
-- **Role-based authentication:** Separate flows for `ADMIN`, `PROF`, and `ETUDIANT` accounts, with light/dark theme switching (`OneDarkTheme`).
-- **Administrator workspace:**
-  - Create, edit, filter, and delete user accounts (`Admin`, `Prof`, `Etudiant`).
-  - Assign students to professors.
-  - Enroll student facial photos via camera or gallery.
-- **Professor workspace:**
-  - View attendance dashboard metrics (sessions, average attendance, open complaints, at-risk students) and session history.
-  - Record or pick a class video for attendance checks (`ProfCameraAttendanceScreen`).
-  - Review and resolve student attendance complaints.
-  - Manage profile details and change account password.
-- **Student workspace:**
-  - View personal absences and session attendance records.
-  - Submit attendance complaints for contested sessions.
-  - View and mark notifications as read.
+- **Authentication:** JWT login against the backend, secure token storage, automatic access-token refresh, session restoration, configurable backend URL, profile consultation, and password change.
+- **Role-based workspaces** for `ADMIN`, `PROFESSOR`, and `STUDENT` with light/dark theme support.
+- **Administrator:**
+  - Dashboard with global student, professor, course, session, attendance, and absence statistics.
+  - Account management: search, filter by role, create student/professor accounts with profile photos, edit, activate/deactivate, and delete accounts.
+  - Academic group management: create, edit, delete, and view group members.
+  - Course management: create, edit, delete, assign a professor, and enroll or remove students.
+- **Professor:**
+  - Personal dashboard, course consultation, and attendance session management (schedule, start, close, cancel).
+  - Manual attendance recording and correction.
+  - Student justification review (approve or reject with a response).
+  - Intelligent attendance (`Présence intelligente`): select an active session, record or pick an MP4 video, preview it, follow upload progress, and review the server report (present, absent, unknown faces, manual verification with similarity scores), with attendance corrections available directly from the report.
+- **Student:**
+  - Personal attendance overview and history with status filters.
+  - Submission of absence/late justifications with an image attachment, and cancellation of pending submissions.
+  - Notifications with unread count and read/delete actions.
+- **Shared:** profile screen, password change, notification center, offline-friendly error/loading states, and pull-to-refresh.
 
 ### Backend (`backend/`)
 - **Authentication & security:** JWT access and refresh tokens with rotation and revocation, Argon2 password hashing, role-based access control, request logging, security headers, and CORS.
 - **Admin management:** CRUD for student and professor accounts, profile photo uploads (JPEG/PNG, up to 5 MB), academic groups, courses, professor assignments, student enrollments, and dashboard statistics.
 - **Attendance & justifications:** Professor-managed attendance sessions (`SCHEDULED`, `ACTIVE`, `CLOSED`, `CANCELLED`), manual attendance marking (`PRESENT`, `ABSENT`, `LATE`) with duplicate prevention, student attendance consultation, absence justifications with document uploads, and internal notifications.
-- **AI video analysis:** Internal YuNet + SFace pipeline that analyzes uploaded MP4 class videos (face detection, alignment, embedding extraction and statistics) through `POST /api/v1/ai/analyze-video`, restricted to authenticated professors. Model weights are installed separately and are not committed; automatic student identification and attendance marking remain out of scope.
+- **AI video analysis and automatic attendance:** Internal YuNet + SFace pipeline that analyzes uploaded MP4 class videos (face detection, alignment, embedding extraction and statistics) through `POST /api/v1/ai/analyze-video`, restricted to authenticated professors. When `session_id` is supplied for an active session, detected faces are matched against enrolled students' profile photos, attendance is marked after the full video is processed with duplicate prevention, and present, absent, unknown and manual-verification results include similarity scores. Model weights are installed separately and are not committed.
 
 ## Quick Start
 
@@ -55,7 +58,7 @@ flutter pub get
 flutter run
 ```
 
-> **Note:** The Flutter app currently runs against an in-memory demo repository (`AppRepository`). On the login screen, you can sign in with a seeded account or enter a role keyword (`admin`, `prof`, `etudiant` / `stud`) in the email field.
+The app connects to `http://10.0.2.2:8000` by default (Android emulator). Use the backend URL button on the login screen to target another host, such as `http://192.168.1.10:8000` from a physical device.
 
 ## Project Structure
 
@@ -78,8 +81,15 @@ AreYouHere/
 │   ├── Week 3 Report/       # Week 3 progress report template
 │   └── Week 4 Report/       # Week 4 progress report template
 └── frontend/                # Flutter application
-    ├── assets/demo/         # Demo video asset
-    ├── lib/                 # Screens, models, services, theme, utils, widgets
+    ├── lib/
+    │   ├── app/             # Theme, router, app widget
+    │   ├── core/            # Constants, API client, secure storage, utilities
+    │   ├── features/        # Admin, professor, student, auth, courses, complaints, AI
+    │   ├── models/          # API data models
+    │   ├── providers/       # Auth and theme state
+    │   ├── services/        # REST service layer
+    │   ├── shared/          # Shared dialogs
+    │   └── widgets/         # Reusable UI and role shell
     ├── test/                # Flutter widget tests
     ├── pubspec.yaml
     └── README.md

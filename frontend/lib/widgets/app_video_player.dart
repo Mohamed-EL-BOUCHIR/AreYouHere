@@ -1,23 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-/// Simple video player used to display the demo video and the video recorded
-/// with the phone camera. It creates and disposes its own controller, so a new
-/// video simply needs a new [key].
 class AppVideoPlayer extends StatefulWidget {
   final VideoPlayerController Function() createController;
   final bool autoPlay;
   final bool looping;
-  final Color accentColor;
-  final Color backgroundColor;
+  final String errorLabel;
 
   const AppVideoPlayer({
     super.key,
     required this.createController,
     this.autoPlay = false,
     this.looping = false,
-    this.accentColor = Colors.white,
-    this.backgroundColor = const Color(0xFF14161C),
+    this.errorLabel = 'Impossible de lire cette vidéo.',
   });
 
   @override
@@ -26,68 +21,51 @@ class AppVideoPlayer extends StatefulWidget {
 
 class _AppVideoPlayerState extends State<AppVideoPlayer> {
   VideoPlayerController? _controller;
-  bool _isReady = false;
-  bool _hasError = false;
-  bool _isPlaying = false;
+  bool _ready = false;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _initialise();
+    _initialize();
   }
 
-  Future<void> _initialise() async {
+  Future<void> _initialize() async {
     final controller = widget.createController();
     _controller = controller;
     controller.addListener(_onControllerUpdate);
-
     try {
       await controller.initialize();
       await controller.setLooping(widget.looping);
-
       if (!mounted) {
         controller.removeListener(_onControllerUpdate);
         await controller.dispose();
         return;
       }
-
-      setState(() => _isReady = true);
-
+      setState(() => _ready = true);
       if (widget.autoPlay) {
-        try {
-          await controller.play();
-        } catch (_) {
-          // Autoplay can be blocked by the browser; the user can tap to play.
-        }
+        await controller.play();
       }
     } catch (_) {
-      if (mounted) setState(() => _hasError = true);
+      if (mounted) setState(() => _failed = true);
     }
   }
 
   void _onControllerUpdate() {
-    if (!mounted || _controller == null) return;
-    final playing = _controller!.value.isPlaying;
-    if (playing != _isPlaying) {
-      setState(() => _isPlaying = playing);
-    }
+    if (!mounted) return;
+    setState(() {});
   }
 
   Future<void> _togglePlay() async {
     final controller = _controller;
-    if (controller == null || !_isReady) return;
-
-    try {
-      if (controller.value.isPlaying) {
-        await controller.pause();
-      } else {
-        if (controller.value.position >= controller.value.duration) {
-          await controller.seekTo(Duration.zero);
-        }
-        await controller.play();
+    if (controller == null || !_ready) return;
+    if (controller.value.isPlaying) {
+      await controller.pause();
+    } else {
+      if (controller.value.position >= controller.value.duration) {
+        await controller.seekTo(Duration.zero);
       }
-    } catch (_) {
-      // Ignore playback errors, the video stays on screen.
+      await controller.play();
     }
   }
 
@@ -106,46 +84,45 @@ class _AppVideoPlayerState extends State<AppVideoPlayer> {
 
   @override
   Widget build(BuildContext context) {
-    if (_hasError) {
+    const background = Color(0xFF0F172A);
+    if (_failed) {
       return Container(
-        color: widget.backgroundColor,
+        color: background,
         alignment: Alignment.center,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.videocam_off_outlined, color: widget.accentColor.withValues(alpha: 0.7), size: 34),
+            const Icon(Icons.videocam_off_outlined, color: Colors.white70, size: 36),
             const SizedBox(height: 8),
             Text(
-              'Could not load this video.',
-              style: TextStyle(color: widget.accentColor.withValues(alpha: 0.7), fontSize: 13),
+              widget.errorLabel,
+              style: const TextStyle(color: Colors.white70, fontSize: 13),
             ),
           ],
         ),
       );
     }
-
-    if (!_isReady) {
+    if (!_ready || _controller == null) {
       return Container(
-        color: widget.backgroundColor,
+        color: background,
         alignment: Alignment.center,
-        child: SizedBox(
-          width: 26,
-          height: 26,
-          child: CircularProgressIndicator(strokeWidth: 2, color: widget.accentColor),
+        child: const SizedBox(
+          width: 28,
+          height: 28,
+          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
         ),
       );
     }
-
     final controller = _controller!;
     final size = controller.value.size;
-    final videoWidth = size.width == 0 ? 16.0 : size.width;
-    final videoHeight = size.height == 0 ? 9.0 : size.height;
-
+    final width = size.width == 0 ? 16.0 : size.width;
+    final height = size.height == 0 ? 9.0 : size.height;
+    final value = controller.value;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _togglePlay,
       child: ColoredBox(
-        color: widget.backgroundColor,
+        color: background,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -153,36 +130,33 @@ class _AppVideoPlayerState extends State<AppVideoPlayer> {
               fit: BoxFit.cover,
               clipBehavior: Clip.hardEdge,
               child: SizedBox(
-                width: videoWidth,
-                height: videoHeight,
+                width: width,
+                height: height,
                 child: VideoPlayer(controller),
               ),
             ),
-
-            // Play icon shown while the video is paused.
-            AnimatedOpacity(
-              opacity: _isPlaying ? 0 : 1,
-              duration: const Duration(milliseconds: 180),
-              child: Center(
+            if (!value.isPlaying)
+              Center(
                 child: Container(
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.45),
+                    color: Colors.black.withValues(alpha: 0.5),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.play_arrow_rounded, color: widget.accentColor, size: 34),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 34,
+                  ),
                 ),
               ),
-            ),
-
-            // Progress bar and time.
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
               child: Container(
-                padding: const EdgeInsets.only(top: 22),
+                padding: const EdgeInsets.only(top: 20),
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
@@ -197,32 +171,33 @@ class _AppVideoPlayerState extends State<AppVideoPlayer> {
                       controller,
                       allowScrubbing: true,
                       padding: EdgeInsets.zero,
-                      colors: VideoProgressColors(
-                        playedColor: widget.accentColor,
-                        bufferedColor: Colors.white24,
+                      colors: const VideoProgressColors(
+                        playedColor: Colors.white,
+                        bufferedColor: Colors.white30,
                         backgroundColor: Colors.white12,
                       ),
                     ),
-                    ValueListenableBuilder<VideoPlayerValue>(
-                      valueListenable: controller,
-                      builder: (context, value, child) {
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                _formatDuration(value.position),
-                                style: const TextStyle(color: Colors.white70, fontSize: 11),
-                              ),
-                              Text(
-                                _formatDuration(value.duration),
-                                style: const TextStyle(color: Colors.white70, fontSize: 11),
-                              ),
-                            ],
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            _formatDuration(value.position),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                            ),
                           ),
-                        );
-                      },
+                          Text(
+                            _formatDuration(value.duration),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

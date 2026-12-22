@@ -21,7 +21,7 @@ class CourseRepository:
         stmt = select(Course).where(func.lower(Course.code) == code.lower())
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def list(
+    def list_courses(
         self,
         *,
         search: str | None = None,

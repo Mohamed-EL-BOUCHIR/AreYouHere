@@ -9,10 +9,11 @@ The platform has three roles:
 - **PROFESSOR**: creates and updates own courses, manages attendance sessions and manual attendance for assigned courses, and reviews justifications.
 - **STUDENT**: consults only personal attendance data, submits absence justifications, and manages personal notifications.
 
-The backend also embeds an internal AI module (YuNet + SFace) for video face detection
-and embedding extraction. It returns statistics only: student identification and
-automatic attendance marking are not implemented. The external provider boundary
-remains disabled by default.
+The backend also embeds an internal AI module (YuNet + SFace) for video face detection,
+embedding extraction and student matching. When a video is analyzed for an active
+attendance session, enrolled students are identified from their registered profile
+photos and attendance is recorded automatically after the complete video is processed.
+The external provider boundary remains disabled by default.
 
 ---
 
@@ -63,8 +64,10 @@ remains disabled by default.
 - Internal AI video analysis module (YuNet + SFace) exposed at
   `POST /api/v1/ai/analyze-video` for professors, with lazy model loading and strict
   upload validation.
-- Disabled external-provider facial-recognition integration point with no automatic
-  attendance marking.
+- Automatic attendance from video: matching against enrolled students' profile photos
+  with SFace cosine similarity, duplicate prevention, `PRESENT`/`ABSENT` marking after
+  full video processing, and unknown/ambiguous face reporting.
+- Disabled external-provider facial-recognition integration point.
 
 ---
 
@@ -318,7 +321,13 @@ pre-trained OpenCV ONNX models:
   temporary file, runs the pipeline in a worker thread and maps errors to API errors.
 - `app/ai/services/face_embedding_service.py`: single-face embedding extraction and
   comparison helpers.
-- `app/ai/schemas/video_analysis.py`: response schemas for video analysis.
+- `app/ai/services/face_matching_service.py`: classifies detected face embeddings
+  against enrolled student references using SFace cosine similarity.
+- `app/ai/services/video_upload.py`: shared validated temporary MP4 upload handling.
+- `app/ai/schemas/video_analysis.py` and `app/ai/schemas/attendance_recognition.py`:
+  response schemas for video analysis and automatic attendance results.
+- `app/services/automatic_attendance_service.py`: connects matching results to student
+  photos and the attendance service.
 - `app/ai/interfaces/face_recognition_interface.py`,
   `app/ai/schemas/face_detection.py` and
   `app/ai/services/face_recognition_service.py`: disabled boundary for a future
@@ -347,14 +356,23 @@ Paths resolve relative to `backend/`, and threshold/FPS/size limits are configur
 ### Video analysis endpoint
 
 - `POST /api/v1/ai/analyze-video` accepts a multipart field `file` (MP4 only, 50 MB by
-  default) from an authenticated professor.
-- Returns global and per-frame statistics: face counts, valid/failed embeddings,
-  timings and extraction success rate.
-- Errors: `400` empty file, `401` unauthenticated, `403` non-professor, `413` too
-  large, `415` non-MP4, `422` unprocessable video or no usable frames, `503` models
+  default) from an authenticated professor and an optional `session_id` form field.
+- Without `session_id`, it returns global and per-frame statistics only: face counts,
+  valid/failed embeddings, timings and extraction success rate.
+- With `session_id`, the session must be `ACTIVE` and belong to a course assigned to the
+  professor. Enrolled students' profile photos are embedded with SFace, each detected
+  face is matched by cosine similarity, and the response adds:
+  - `present` students with similarity score, detection timestamp and record id;
+  - `absent` students marked only after the full video was processed;
+  - `unknown_faces` for detections below `AI_RECOGNITION_THRESHOLD`;
+  - `manual_verification` for ambiguous matches or unavailable reference photos.
+- Existing records are never duplicated or overwritten; repeated analyses skip already
+  recorded students.
+- Errors: `400` empty file or session not active, `401` unauthenticated, `403`
+  non-professor or unassigned professor, `404` session not found, `413` too large,
+  `415` non-MP4, `422` unprocessable video or no usable frames, `503` models
   unavailable.
-- The endpoint never identifies students and never marks attendance. Temporary uploads
-  are deleted after processing.
+- Temporary uploads are deleted after processing and no embeddings are persisted.
 
 ### Disabled provider boundary
 
@@ -484,6 +502,7 @@ All business endpoints use the prefix `/api/v1`.
 | `AI_TARGET_FPS` | no | `2` | Video frame sampling rate |
 | `AI_DETECTION_THRESHOLD` | no | `0.8` | YuNet face detection threshold |
 | `AI_RECOGNITION_THRESHOLD` | no | `0.363` | SFace cosine similarity threshold |
+| `AI_RECOGNITION_MARGIN` | no | `0.05` | Minimum gap between best and second candidate before a match is considered ambiguous |
 | `ADMIN_EMAIL` | no | empty | Seed admin email |
 | `ADMIN_PASSWORD` | no | empty | Seed admin password |
 | `ADMIN_FULL_NAME` | no | `System Administrator` | Seed admin name |
@@ -682,13 +701,16 @@ Multipart submit fields:
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| POST | `/ai/analyze-video` | professor | Analyze an uploaded MP4 class video with YuNet + SFace and return detection/embedding statistics |
+| POST | `/ai/analyze-video` | professor | Analyze an uploaded MP4 class video with YuNet + SFace; optionally identify students and mark attendance for an active `session_id` |
 | POST | `/ai/face-detection` | assigned professor | Reserved external-provider endpoint for an active session; returns `503` while disabled |
 
-`POST /ai/analyze-video` accepts a multipart field `file` (MP4, 50 MB by default).
-It returns `400` for an empty file, `413` when too large, `415` for non-MP4 input,
-`422` for unprocessable videos or no usable frames, and `503` when model weights are
-not installed.
+`POST /ai/analyze-video` accepts a multipart field `file` (MP4, 50 MB by default) and
+an optional `session_id`. Without `session_id` it returns detection/embedding
+statistics only. With `session_id` it also returns present, absent, unknown and
+manual-verification results with similarity scores and records attendance for the
+active session. It returns `400` for an empty file or inactive session, `404` for an
+unknown session, `413` when too large, `415` for non-MP4 input, `422` for unprocessable
+videos or no usable frames, and `503` when model weights are not installed.
 
 ### Health
 
@@ -817,9 +839,10 @@ The original attendance record remains `ABSENT`; the decision is stored separate
   deployments.
 - WebSockets are not enabled in this version. The notification service publisher boundary
   is ready for a future real-time adapter.
-- The facial recognition module runs in-process, authenticated and without automatic
-  attendance marking. It must stay consistent with applicable privacy and biometric-data
-  regulations and must not persist biometric templates without an explicit policy.
+- The facial recognition module runs in-process and authenticated. It reads student
+  profile photos on demand and never persists embeddings or biometric templates; only
+  attendance records are stored. It must stay consistent with applicable privacy and
+  biometric-data regulations.
 
 ---
 

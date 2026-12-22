@@ -31,7 +31,7 @@ def list_notifications(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Page[NotificationRead]:
-    items, total = NotificationService(db).list(
+    items, total = NotificationService(db).list_notifications(
         user.id, unread_only=unread_only, offset=page.offset, limit=page.limit
     )
     return _page(items, total, page)
@@ -47,7 +47,7 @@ def unread_notifications(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Page[NotificationRead]:
-    items, total = NotificationService(db).list(
+    items, total = NotificationService(db).list_notifications(
         user.id, unread_only=True, offset=page.offset, limit=page.limit
     )
     return _page(items, total, page)

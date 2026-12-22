@@ -17,7 +17,7 @@ class GroupRepository:
         )
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def list(self) -> list[AcademicGroup]:
+    def list_groups(self) -> list[AcademicGroup]:
         stmt = select(AcademicGroup).order_by(AcademicGroup.name)
         return list(self.db.execute(stmt).scalars().all())
 

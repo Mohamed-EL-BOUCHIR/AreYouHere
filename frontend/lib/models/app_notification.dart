@@ -1,59 +1,39 @@
 class AppNotification {
-  final String idNotification;
-  final String uidUtilisateur;
+  final int id;
+  final String title;
   final String message;
-  final bool lue;
-  final DateTime dateCreation;
-  final String? type; // 'ABSENCE', 'RECLAMATION_ACCEPTED', 'RECLAMATION_REFUSED'
+  final String type;
+  final bool isRead;
+  final DateTime? readAt;
+  final int? relatedId;
+  final DateTime? createdAt;
 
-  AppNotification({
-    required this.idNotification,
-    required this.uidUtilisateur,
+  const AppNotification({
+    required this.id,
+    required this.title,
     required this.message,
-    required this.lue,
-    required this.dateCreation,
-    this.type,
+    required this.type,
+    required this.isRead,
+    this.readAt,
+    this.relatedId,
+    this.createdAt,
   });
 
   factory AppNotification.fromJson(Map<String, dynamic> json) {
     return AppNotification(
-      idNotification: json['id_notification'] ?? '',
-      uidUtilisateur: json['uid_utilisateur'] ?? '',
-      message: json['message'] ?? '',
-      lue: json['lue'] ?? false,
-      dateCreation: json['date_creation'] != null
-          ? DateTime.parse(json['date_creation'])
-          : DateTime.now(),
-      type: json['type'],
+      id: (json['id'] as num).toInt(),
+      title: json['title'] as String? ?? '',
+      message: json['message'] as String? ?? '',
+      type: json['type'] as String? ?? 'SYSTEM',
+      isRead: json['is_read'] as bool? ?? false,
+      readAt: _parseDate(json['read_at']),
+      relatedId: (json['related_id'] as num?)?.toInt(),
+      createdAt: _parseDate(json['created_at']),
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      'id_notification': idNotification,
-      'uid_utilisateur': uidUtilisateur,
-      'message': message,
-      'lue': lue,
-      'date_creation': dateCreation.toIso8601String(),
-      'type': type,
-    };
-  }
-
-  AppNotification copyWith({
-    String? idNotification,
-    String? uidUtilisateur,
-    String? message,
-    bool? lue,
-    DateTime? dateCreation,
-    String? type,
-  }) {
-    return AppNotification(
-      idNotification: idNotification ?? this.idNotification,
-      uidUtilisateur: uidUtilisateur ?? this.uidUtilisateur,
-      message: message ?? this.message,
-      lue: lue ?? this.lue,
-      dateCreation: dateCreation ?? this.dateCreation,
-      type: type ?? this.type,
-    );
+  static DateTime? _parseDate(dynamic value) {
+    if (value == null) return null;
+    return DateTime.tryParse(value.toString());
   }
 }

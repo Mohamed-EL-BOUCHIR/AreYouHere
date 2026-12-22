@@ -107,7 +107,7 @@ class JustificationService:
                     related_id=justification.id,
                 )
                 return
-        admins, _ = self.users.list(role=Role.ADMIN, limit=100)
+        admins, _ = self.users.list_users(role=Role.ADMIN, limit=100)
         for admin in admins:
             self.notifications.create(
                 admin.id,
@@ -150,7 +150,7 @@ class JustificationService:
         offset: int = 0,
         limit: int = 20,
     ) -> tuple[list[AbsenceJustification], int]:
-        return self.justifications.list(
+        return self.justifications.list_justifications(
             student_id=student.id, status=status, offset=offset, limit=limit
         )
 
@@ -163,9 +163,11 @@ class JustificationService:
         limit: int = 20,
     ) -> tuple[list[AbsenceJustification], int]:
         if user.role == Role.ADMIN:
-            return self.justifications.list(status=status, offset=offset, limit=limit)
+            return self.justifications.list_justifications(
+                status=status, offset=offset, limit=limit
+            )
         professor = self._professor_for(user)
-        return self.justifications.list(
+        return self.justifications.list_justifications(
             professor_id=professor.id, status=status, offset=offset, limit=limit
         )
 

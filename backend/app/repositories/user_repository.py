@@ -28,7 +28,7 @@ class UserRepository:
         )
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def list(
+    def list_users(
         self,
         *,
         role: Role | None = None,

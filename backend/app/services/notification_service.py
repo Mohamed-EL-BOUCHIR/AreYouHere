@@ -79,7 +79,7 @@ class NotificationService:
             related_id=record_id,
         )
 
-    def list(
+    def list_notifications(
         self,
         user_id: int,
         *,

@@ -43,7 +43,7 @@ class UserService:
         offset: int = 0,
         limit: int = 20,
     ) -> tuple[list[User], int]:
-        return self.users.list(
+        return self.users.list_users(
             role=role,
             search=search,
             is_active=is_active,
@@ -77,14 +77,16 @@ class UserService:
         offset: int = 0,
         limit: int = 20,
     ) -> tuple[list[Student], int]:
-        return self.students.list(
+        return self.students.list_students(
             search=search, group_id=group_id, offset=offset, limit=limit
         )
 
     def list_professors(
         self, *, search: str | None = None, offset: int = 0, limit: int = 20
     ) -> tuple[list[Professor], int]:
-        return self.professors.list(search=search, offset=offset, limit=limit)
+        return self.professors.list_professors(
+            search=search, offset=offset, limit=limit
+        )
 
     def _get_group(self, group_id: int | None):
         if group_id is None:

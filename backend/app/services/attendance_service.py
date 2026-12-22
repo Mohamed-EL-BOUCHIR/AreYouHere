@@ -1,3 +1,4 @@
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -28,6 +29,12 @@ from app.utils.exceptions import (
     NotFoundError,
 )
 from app.utils.stats import attendance_metrics
+
+
+@dataclass
+class AutomaticAttendanceOutcome:
+    records: dict[int, AttendanceRecord] = field(default_factory=dict)
+    existing_student_ids: set[int] = field(default_factory=set)
 
 
 class AttendanceService:
@@ -187,6 +194,63 @@ class AttendanceService:
         )
         self.db.commit()
         return self.attendance.get_record(record.id)
+
+    def record_automatic_attendance(
+        self,
+        professor: Professor,
+        session: AttendanceSession,
+        *,
+        present: dict[int, tuple[float, float]],
+        absent_student_ids: set[int] | None = None,
+        manual_student_ids: set[int] | None = None,
+    ) -> AutomaticAttendanceOutcome:
+        if session.status != SessionStatus.ACTIVE:
+            raise BadRequestError("Attendance can only be marked in an active session")
+
+        absent_ids = absent_student_ids or set()
+        manual_ids = manual_student_ids or set()
+        existing = {record.student_id: record for record in session.records}
+        outcome = AutomaticAttendanceOutcome(
+            records=dict(existing),
+            existing_student_ids=set(existing),
+        )
+
+        for student in self.students.list_by_course(session.course_id):
+            if student.id in existing:
+                continue
+
+            if student.id in present:
+                similarity_score, detected_at = present[student.id]
+                status = AttendanceStatus.PRESENT
+                note = (
+                    f"AI detected (similarity {similarity_score:.3f}, "
+                    f"video_time {detected_at:.3f}s)"
+                )
+            elif student.id in absent_ids and student.id not in manual_ids:
+                status = AttendanceStatus.ABSENT
+                note = "Not detected by AI video analysis"
+            else:
+                continue
+
+            record = AttendanceRecord(
+                session_id=session.id,
+                student_id=student.id,
+                status=status,
+                note=note,
+                marked_by_id=professor.user_id,
+            )
+            self.attendance.create_record(record)
+            self.notifications.notify_attendance(
+                student.user_id,
+                status=status,
+                course_code=session.course_code,
+                session_date=session.session_date,
+                record_id=record.id,
+            )
+            outcome.records[student.id] = record
+
+        self.db.commit()
+        return outcome
 
     def update_record(
         self,

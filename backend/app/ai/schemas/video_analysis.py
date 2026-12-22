@@ -1,5 +1,7 @@
 from pydantic import BaseModel
 
+from app.ai.schemas.attendance_recognition import AttendanceAnalysisResult
+
 
 class FrameAnalysis(BaseModel):
     frame_index: int
@@ -30,3 +32,4 @@ class VideoAnalysisReport(BaseModel):
 class VideoAnalysisResponse(BaseModel):
     status: str
     analysis: VideoAnalysisReport
+    attendance: AttendanceAnalysisResult | None = None

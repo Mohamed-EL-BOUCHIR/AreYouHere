@@ -27,22 +27,20 @@ def test_admin_can_create_course_with_professor(
     assert data["professor_name"] == "Professor One"
 
 
-def test_professor_can_create_own_course(client, professor_headers, professor):
+def test_professor_cannot_create_course(client, professor_headers, professor):
     response = client.post(
         f"{API}/courses",
         headers=professor_headers,
         json=course_payload("PRF101"),
     )
-    assert response.status_code == 201, response.text
-    assert response.json()["professor_id"] == professor.id
+    assert response.status_code == 403
 
     with_own_id = client.post(
         f"{API}/courses",
         headers=professor_headers,
         json=course_payload("PRF102", professor_id=professor.id),
     )
-    assert with_own_id.status_code == 201, with_own_id.text
-    assert with_own_id.json()["professor_id"] == professor.id
+    assert with_own_id.status_code == 403
 
 
 def test_professor_cannot_create_course_for_another_professor(
@@ -87,7 +85,7 @@ def test_professor_cannot_delete_course(client, professor_headers, course):
     assert response.status_code == 403
 
 
-def test_professor_can_update_own_course_but_not_assignment(
+def test_professor_cannot_update_course(
     client, professor_headers, course, other_professor
 ):
     updated = client.patch(
@@ -95,10 +93,7 @@ def test_professor_can_update_own_course_but_not_assignment(
         headers=professor_headers,
         json={"name": "Updated Course", "credits": 5},
     )
-    assert updated.status_code == 200, updated.text
-    assert updated.json()["name"] == "Updated Course"
-    assert updated.json()["credits"] == 5
-    assert updated.json()["professor_id"] == course.professor_id
+    assert updated.status_code == 403
 
     assignment = client.patch(
         f"{API}/courses/{course.id}",
@@ -244,3 +239,61 @@ def test_admin_keeps_full_course_administration_rights(
         f"{API}/courses/{course['id']}", headers=admin_headers
     )
     assert deleted.status_code == 200
+
+
+def test_module_single_filiere_auto_enrolls_and_blocks_other_filieres(
+    client,
+    admin_headers,
+    professor,
+    student,
+    other_student,
+):
+    g1 = client.post(
+        f"{API}/admin/groups",
+        headers=admin_headers,
+        json={"name": "Filiere GL"},
+    ).json()
+    g2 = client.post(
+        f"{API}/admin/groups",
+        headers=admin_headers,
+        json={"name": "Filiere IA"},
+    ).json()
+
+    client.patch(
+        f"{API}/admin/users/{student.user_id}",
+        headers=admin_headers,
+        data={"academic_group_id": str(g1["id"])},
+    )
+    client.patch(
+        f"{API}/admin/users/{other_student.user_id}",
+        headers=admin_headers,
+        data={"academic_group_id": str(g2["id"])},
+    )
+
+    created = client.post(
+        f"{API}/courses",
+        headers=admin_headers,
+        json={
+            "code": "MOD301",
+            "name": "Architecture Mobile",
+            "professor_id": professor.id,
+            "academic_group_id": g1["id"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    module = created.json()
+    assert module["academic_group_id"] == g1["id"]
+    assert module["academic_group_name"] == "Filiere GL"
+
+    roster = client.get(
+        f"{API}/courses/{module['id']}/students", headers=admin_headers
+    ).json()
+    assert roster["total"] == 1
+    assert roster["items"][0]["id"] == student.id
+
+    cross_filiere = client.post(
+        f"{API}/courses/{module['id']}/enrollments",
+        headers=admin_headers,
+        json={"student_id": other_student.id},
+    )
+    assert cross_filiere.status_code == 409

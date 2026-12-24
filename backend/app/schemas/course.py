@@ -14,10 +14,12 @@ class CourseCreate(ORMModel):
     professor_id: int | None = Field(
         default=None,
         gt=0,
-        description=(
-            "Administrators may assign any professor. For professor callers this must "
-            "be omitted or match the authenticated professor."
-        ),
+        description="Administrators may assign any professor.",
+    )
+    academic_group_id: int | None = Field(
+        default=None,
+        gt=0,
+        description="Single filière (academic group) attending this module.",
     )
 
 
@@ -30,7 +32,12 @@ class CourseUpdate(ORMModel):
     professor_id: int | None = Field(
         default=None,
         gt=0,
-        description="Administrators only. Professors cannot assign or unassign.",
+        description="Administrators only.",
+    )
+    academic_group_id: int | None = Field(
+        default=None,
+        gt=0,
+        description="Single filière (academic group) attending this module.",
     )
 
 
@@ -47,5 +54,7 @@ class CourseRead(ORMModel):
     is_active: bool
     professor_id: int | None
     professor_name: str | None
+    academic_group_id: int | None = None
+    academic_group_name: str | None = None
     created_at: datetime
     updated_at: datetime

@@ -106,17 +106,35 @@ class AcademicService:
             raise NotFoundError("Professor profile not found")
         return professor
 
+    def _validate_group(self, group_id: int | None) -> AcademicGroup | None:
+        if group_id is None:
+            return None
+        group = self.groups.get_by_id(group_id)
+        if group is None:
+            raise NotFoundError("Academic group not found")
+        return group
+
+    def _sync_course_group_enrollments(self, course: Course) -> None:
+        if course.academic_group_id is None:
+            return
+        for existing in list(self.enrollments.list_by_course(course.id)):
+            if existing.student.academic_group_id != course.academic_group_id:
+                self.enrollments.delete(existing)
+        group_students, _ = self.students.list_students(
+            group_id=course.academic_group_id, offset=0, limit=1000
+        )
+        for student in group_students:
+            if student.user is not None and student.user.is_active:
+                if not self.enrollments.exists(student.id, course.id):
+                    self.enrollments.create(
+                        Enrollment(student=student, course=course)
+                    )
+
     def create_course(self, payload: CourseCreate, user: User) -> Course:
-        if user.role == Role.ADMIN:
-            professor = self._validate_professor(payload.professor_id)
-        elif user.role == Role.PROFESSOR:
-            professor = self.professor_for_user(user)
-            if payload.professor_id is not None and payload.professor_id != professor.id:
-                raise ForbiddenError(
-                    "Professors cannot create courses for another professor"
-                )
-        else:
-            raise ForbiddenError("Insufficient role permissions")
+        if user.role != Role.ADMIN:
+            raise ForbiddenError("Only administrators can create modules")
+        professor = self._validate_professor(payload.professor_id)
+        group = self._validate_group(payload.academic_group_id)
 
         if self.courses.get_by_code(payload.code) is not None:
             raise ConflictError("A course with this code already exists")
@@ -127,17 +145,19 @@ class AcademicService:
             credits=payload.credits,
             is_active=payload.is_active,
             professor=professor,
+            academic_group=group,
         )
         self.courses.create(course)
+        self._sync_course_group_enrollments(course)
         self.db.commit()
         return self.get_course(course.id)
 
     def update_course(
         self, course_id: int, payload: CourseUpdate, user: User
     ) -> Course:
-        course = self.course_for_manager(course_id, user)
-        if user.role == Role.PROFESSOR and "professor_id" in payload.model_fields_set:
-            raise ForbiddenError("Only administrators can assign a professor")
+        if user.role != Role.ADMIN:
+            raise ForbiddenError("Only administrators can modify modules")
+        course = self.get_course(course_id)
 
         data = payload.model_dump(exclude_unset=True)
         if "code" in data and data["code"] is not None:
@@ -158,6 +178,10 @@ class AcademicService:
             course.is_active = data["is_active"]
         if "professor_id" in data:
             course.professor = self._validate_professor(data["professor_id"])
+        if "academic_group_id" in data:
+            course.academic_group = self._validate_group(data["academic_group_id"])
+            self.db.flush()
+            self._sync_course_group_enrollments(course)
         self.db.commit()
         return self.get_course(course.id)
 
@@ -224,6 +248,21 @@ class AcademicService:
             raise ConflictError("Cannot enroll an inactive student")
         if self.enrollments.exists(student.id, course.id):
             raise ConflictError("Student is already enrolled in this course")
+        if course.academic_group_id is not None:
+            if student.academic_group_id != course.academic_group_id:
+                raise ConflictError(
+                    "All students in a course must belong to the same major/academic group"
+                )
+        else:
+            existing_enrollments = self.enrollments.list_by_course(course.id)
+            if existing_enrollments:
+                expected_group_id = existing_enrollments[0].student.academic_group_id
+                if student.academic_group_id != expected_group_id:
+                    raise ConflictError(
+                        "All students in a course must belong to the same major/academic group"
+                    )
+            elif student.academic_group_id is not None:
+                course.academic_group_id = student.academic_group_id
         enrollment = Enrollment(student=student, course=course)
         self.enrollments.create(enrollment)
         self.db.commit()

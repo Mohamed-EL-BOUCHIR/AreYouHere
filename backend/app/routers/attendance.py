@@ -1,6 +1,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
@@ -21,6 +22,8 @@ from app.schemas.attendance import (
 )
 from app.schemas.common import Page
 from app.services.attendance_service import AttendanceService
+from app.utils.exceptions import NotFoundError
+from app.utils.files import resolve_document
 from app.utils.pagination import PageParams
 
 router = APIRouter(prefix="/attendance", tags=["Attendance"])
@@ -90,6 +93,33 @@ def get_session(
     db: Session = Depends(get_db),
 ) -> object:
     return AttendanceService(db).get_session(professor, session_id)
+
+
+@router.get(
+    "/sessions/{session_id}/video",
+    summary="Download/stream the stored compressed video for an attendance session",
+    responses={
+        401: {"description": "Missing or invalid authentication token"},
+        403: {"description": "Professor role required or course not assigned"},
+        404: {"description": "Session or video not found"},
+    },
+)
+def get_session_video(
+    session_id: int,
+    professor: Professor = Depends(get_current_professor),
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    session = AttendanceService(db).get_session(professor, session_id)
+    if not session.video_path:
+        raise NotFoundError("No video stored for this session")
+    path = resolve_document(session.video_path)
+    if not path.is_file():
+        raise NotFoundError("Session video file not found")
+    return FileResponse(
+        path=path,
+        media_type="video/mp4",
+        filename=f"session_{session_id}.mp4",
+    )
 
 
 @router.post(

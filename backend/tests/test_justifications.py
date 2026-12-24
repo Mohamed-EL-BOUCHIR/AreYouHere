@@ -195,6 +195,18 @@ def test_justification_access_is_scoped(
     assert admin_list.status_code == 200
     assert admin_list.json()["total"] >= 1
 
+    admin_detail = client.get(
+        f"{API}/justifications/{justification['id']}", headers=admin_headers
+    )
+    assert admin_detail.status_code == 200
+
+    admin_review = client.patch(
+        f"{API}/justifications/{justification['id']}/review",
+        headers=admin_headers,
+        json={"status": "APPROVED"},
+    )
+    assert admin_review.status_code == 403
+
 
 def test_submit_validation_rules(
     client,
@@ -318,3 +330,38 @@ def test_no_document_justification_and_missing_document(
         headers=student_headers,
     )
     assert download.status_code == 404
+
+
+def test_approving_justification_marks_student_present_on_closed_session(
+    client, professor_headers, student_headers, student, course, enrollment
+):
+    session, record = create_absent_record(
+        client, professor_headers, course.id, student.id, session_date="2026-07-09"
+    )
+    closed = client.post(
+        f"{API}/attendance/sessions/{session['id']}/close",
+        headers=professor_headers,
+    )
+    assert closed.status_code == 200
+
+    # Closed sessions cannot be edited directly.
+    direct_edit = client.patch(
+        f"{API}/attendance/records/{record['id']}",
+        headers=professor_headers,
+        json={"status": "PRESENT"},
+    )
+    assert direct_edit.status_code == 400
+
+    # Student submits a reclamation, and professor approves it with mark_present=True.
+    justification = submit_claim(client, student_headers, record["id"]).json()
+    reviewed = client.patch(
+        f"{API}/justifications/{justification['id']}/review",
+        headers=professor_headers,
+        json={
+            "status": "APPROVED",
+            "response": "Visible in session video",
+            "mark_present": True,
+        },
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["attendance_record"]["status"] == "PRESENT"

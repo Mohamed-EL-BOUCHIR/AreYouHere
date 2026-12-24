@@ -23,6 +23,7 @@ class JustificationReview(ORMModel):
         max_length=5000,
         examples=["Certificate accepted"],
     )
+    mark_present: bool = False
 
     @model_validator(mode="after")
     def validate_status(self) -> "JustificationReview":

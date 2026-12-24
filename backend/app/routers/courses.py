@@ -42,7 +42,7 @@ router = APIRouter(prefix="/courses", tags=["Courses"])
 )
 def create_course(
     payload: CourseCreate,
-    user: User = Depends(require_admin_or_professor),
+    user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> Course:
     return AcademicService(db).create_course(payload, user)
@@ -129,7 +129,7 @@ def get_course(
 def update_course(
     course_id: int,
     payload: CourseUpdate,
-    user: User = Depends(require_admin_or_professor),
+    user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> Course:
     return AcademicService(db).update_course(course_id, payload, user)

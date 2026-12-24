@@ -24,12 +24,14 @@ class SessionRead(ORMModel):
     course_id: int
     course_code: str
     course_name: str
+    session_has_video: bool = False
     professor_id: int | None
     session_date: date
     start_time: time
     end_time: time | None
     status: SessionStatus
     closed_at: datetime | None
+    has_video: bool = False
     created_at: datetime
     updated_at: datetime
 
@@ -65,6 +67,7 @@ class AttendanceRecordRead(ORMModel):
     course_id: int
     course_code: str
     course_name: str
+    session_has_video: bool = False
 
 
 class AttendanceStats(ORMModel):
@@ -80,6 +83,7 @@ class CourseAttendanceStats(AttendanceStats):
     course_id: int
     course_code: str
     course_name: str
+    session_has_video: bool = False
 
 
 class StudentAttendanceStats(ORMModel):

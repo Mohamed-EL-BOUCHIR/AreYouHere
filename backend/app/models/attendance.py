@@ -57,6 +57,7 @@ class AttendanceSession(Base, TimestampMixin):
         nullable=False,
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    video_path: Mapped[str | None] = mapped_column(String(500))
 
     course: Mapped[Course] = relationship(back_populates="sessions")
     professor: Mapped[Professor | None] = relationship(back_populates="sessions")
@@ -73,6 +74,10 @@ class AttendanceSession(Base, TimestampMixin):
     @property
     def course_name(self) -> str:
         return self.course.name if self.course is not None else ""
+
+    @property
+    def has_video(self) -> bool:
+        return bool(self.video_path)
 
 
 class AttendanceRecord(Base, TimestampMixin):
@@ -146,3 +151,7 @@ class AttendanceRecord(Base, TimestampMixin):
         if self.session is None or self.session.course is None:
             return ""
         return self.session.course.name
+
+    @property
+    def session_has_video(self) -> bool:
+        return bool(self.session is not None and self.session.video_path)

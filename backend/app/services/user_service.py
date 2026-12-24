@@ -1,10 +1,13 @@
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
+from app.models.enrollment import Enrollment
 from app.models.enums import Role
 from app.models.professor import Professor
 from app.models.student import Student
 from app.models.user import User
+from app.repositories.course_repository import CourseRepository
+from app.repositories.enrollment_repository import EnrollmentRepository
 from app.repositories.group_repository import GroupRepository
 from app.repositories.professor_repository import ProfessorRepository
 from app.repositories.student_repository import StudentRepository
@@ -22,6 +25,8 @@ class UserService:
         self.students = StudentRepository(db)
         self.professors = ProfessorRepository(db)
         self.groups = GroupRepository(db)
+        self.courses = CourseRepository(db)
+        self.enrollments = EnrollmentRepository(db)
         self.tokens = TokenRepository(db)
 
     def _normalize_email(self, email: str) -> str:
@@ -155,6 +160,12 @@ class UserService:
                     academic_group=group,
                 )
                 self.students.create(student)
+                if group is not None and user.is_active:
+                    for course in self.courses.list_by_group(group.id):
+                        if not self.enrollments.exists(student.id, course.id):
+                            self.enrollments.create(
+                                Enrollment(student=student, course=course)
+                            )
             else:
                 professor = Professor(
                     user=user,
@@ -198,7 +209,21 @@ class UserService:
                 raise ConflictError("A student with this student number already exists")
             student.student_number = new_number
         if "academic_group_id" in data:
-            student.academic_group = self._get_group(data["academic_group_id"])
+            new_group = self._get_group(data["academic_group_id"])
+            new_group_id = new_group.id if new_group is not None else None
+            student.academic_group = new_group
+            for existing in list(self.enrollments.list_by_student(student.id)):
+                if (
+                    existing.course.academic_group_id is not None
+                    and existing.course.academic_group_id != new_group_id
+                ):
+                    self.enrollments.delete(existing)
+            if new_group is not None and student.user.is_active:
+                for course in self.courses.list_by_group(new_group.id):
+                    if not self.enrollments.exists(student.id, course.id):
+                        self.enrollments.create(
+                            Enrollment(student=student, course=course)
+                        )
 
     def _apply_professor_updates(self, professor: Professor, data: dict) -> None:
         if "employee_number" in data and data["employee_number"] is not None:

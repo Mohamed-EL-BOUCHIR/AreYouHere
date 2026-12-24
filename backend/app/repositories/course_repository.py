@@ -13,7 +13,10 @@ class CourseRepository:
         stmt = (
             select(Course)
             .where(Course.id == course_id)
-            .options(joinedload(Course.professor).joinedload(Professor.user))
+            .options(
+                joinedload(Course.professor).joinedload(Professor.user),
+                joinedload(Course.academic_group),
+            )
         )
         return self.db.execute(stmt).unique().scalar_one_or_none()
 
@@ -42,7 +45,10 @@ class CourseRepository:
         stmt = (
             select(Course)
             .where(*filters)
-            .options(joinedload(Course.professor).joinedload(Professor.user))
+            .options(
+                joinedload(Course.professor).joinedload(Professor.user),
+                joinedload(Course.academic_group),
+            )
             .order_by(Course.id)
             .offset(offset)
             .limit(limit)
@@ -55,7 +61,10 @@ class CourseRepository:
     def list_all(self) -> list[Course]:
         stmt = (
             select(Course)
-            .options(joinedload(Course.professor).joinedload(Professor.user))
+            .options(
+                joinedload(Course.professor).joinedload(Professor.user),
+                joinedload(Course.academic_group),
+            )
             .order_by(Course.code)
         )
         return list(self.db.execute(stmt).unique().scalars().all())
@@ -64,10 +73,21 @@ class CourseRepository:
         stmt = (
             select(Course)
             .where(Course.professor_id == professor_id)
-            .options(joinedload(Course.professor).joinedload(Professor.user))
+            .options(
+                joinedload(Course.professor).joinedload(Professor.user),
+                joinedload(Course.academic_group),
+            )
             .order_by(Course.code)
         )
         return list(self.db.execute(stmt).unique().scalars().all())
+
+    def list_by_group(self, group_id: int) -> list[Course]:
+        stmt = (
+            select(Course)
+            .where(Course.academic_group_id == group_id, Course.is_active.is_(True))
+            .order_by(Course.id)
+        )
+        return list(self.db.execute(stmt).scalars().all())
 
     def create(self, course: Course) -> Course:
         self.db.add(course)

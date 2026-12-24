@@ -192,6 +192,9 @@ class JustificationService:
         justification.reviewed_at = datetime.now(timezone.utc)
 
         approved = payload.status == JustificationStatus.APPROVED
+        if approved and payload.mark_present:
+            justification.attendance_record.status = AttendanceStatus.PRESENT
+            justification.attendance_record.updated_by_id = professor.user_id
         notification_type = (
             NotificationType.JUSTIFICATION_APPROVED
             if approved

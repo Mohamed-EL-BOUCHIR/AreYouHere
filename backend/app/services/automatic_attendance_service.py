@@ -33,6 +33,7 @@ from app.utils.exceptions import (
     UnprocessableEntityError,
 )
 from app.utils.files import resolve_document
+from app.utils.video_compression import compress_and_store_session_video
 
 logger = logging.getLogger("app.ai.automatic_attendance")
 
@@ -250,6 +251,17 @@ class AutomaticAttendanceService:
             attendance_result = self._apply_attendance(
                 session, roster, recognition, reference_issues
             )
+
+            try:
+                rel_path = await run_in_threadpool(
+                    compress_and_store_session_video, video_path, session.id
+                )
+                session.video_path = rel_path
+                self.db.add(session)
+                self.db.commit()
+                self.db.refresh(session)
+            except OSError:
+                logger.warning("session_video_store_failed session_id=%s", session.id)
 
         return VideoAnalysisResponse(
             status="success",

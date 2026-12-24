@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     MAX_PHOTO_SIZE: int = 5 * 1024 * 1024
     UPLOAD_DIR: str = "storage"
     ALLOWED_UPLOAD_TYPES: str = "application/pdf,image/jpeg,image/png"
+    PUBLIC_URL: str | None = None
 
     AI_INTEGRATION_ENABLED: bool = False
     AI_INTEGRATION_API_KEY: str | None = None

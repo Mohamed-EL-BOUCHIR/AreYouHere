@@ -26,6 +26,24 @@ class TokenStorage {
     await _storage.delete(key: _refreshTokenKey);
   }
 
+  static const _rememberedEmailKey = 'are_you_here_remembered_email';
+  static const _rememberMeKey = 'are_you_here_remember_me';
+
+  Future<String?> readRememberedEmail() => _storage.read(key: _rememberedEmailKey);
+
+  Future<void> writeRememberedEmail(String email) =>
+      _storage.write(key: _rememberedEmailKey, value: email);
+
+  Future<void> clearRememberedEmail() => _storage.delete(key: _rememberedEmailKey);
+
+  Future<bool> readRememberMe() async {
+    final val = await _storage.read(key: _rememberMeKey);
+    return val == 'true';
+  }
+
+  Future<void> writeRememberMe(bool remember) =>
+      _storage.write(key: _rememberMeKey, value: remember ? 'true' : 'false');
+
   Future<String?> readBaseUrl() => _storage.read(key: _baseUrlKey);
 
   Future<void> writeBaseUrl(String baseUrl) =>

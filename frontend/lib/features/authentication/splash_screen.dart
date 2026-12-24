@@ -10,15 +10,26 @@ class SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final scheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.how_to_reg_rounded,
-              size: 64,
-              color: Theme.of(context).colorScheme.primary,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Image.asset(
+                'assets/logo.png',
+                height: 84,
+                width: 84,
+                fit: BoxFit.contain,
+                errorBuilder: (ctx, err, stack) => Icon(
+                  Icons.how_to_reg_rounded,
+                  size: 64,
+                  color: scheme.primary,
+                ),
+              ),
             ),
             const SizedBox(height: 16),
             Text(

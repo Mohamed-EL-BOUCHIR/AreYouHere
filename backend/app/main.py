@@ -24,6 +24,7 @@ from app.routers import (
     students,
 )
 from app.utils.exceptions import AppError
+from app.utils.qr_generator import display_terminal_qrs
 
 configure_logging()
 logger = logging.getLogger("app")
@@ -32,6 +33,7 @@ logger = logging.getLogger("app")
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     settings.upload_path.mkdir(parents=True, exist_ok=True)
+    display_terminal_qrs()
     yield
 
 

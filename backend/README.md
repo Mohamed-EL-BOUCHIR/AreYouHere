@@ -436,19 +436,21 @@ Or use an existing PostgreSQL instance and update `DATABASE_URL`.
 alembic upgrade head
 ```
 
-### 5. Create the first administrator
+### 5. Seed test accounts & data (Admin, Professors, Students, Courses)
+
+To populate the database with default accounts (password: `11111111`), academic groups, courses, enrollments, and sessions:
+
+```bash
+python -m app.scripts.seed_db --reset
+```
+
+Or to create an administrator account manually:
 
 ```bash
 python -m app.scripts.create_admin \
   --email admin@example.com \
   --password 'ChangeMe123!' \
   --full-name 'System Administrator'
-```
-
-Alternatively set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `ADMIN_FULL_NAME` in `.env` and run:
-
-```bash
-python -m app.scripts.create_admin
 ```
 
 ### 6. Install AI model weights

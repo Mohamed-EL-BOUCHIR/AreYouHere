@@ -33,6 +33,18 @@ class AuthProvider extends ChangeNotifier {
   String get baseUrl => _apiClient.rootBaseUrl;
   bool get isAuthenticated => _status == AuthStatus.authenticated && _user != null;
 
+  Future<String?> readRememberedEmail() => _tokenStorage.readRememberedEmail();
+  Future<bool> readRememberMe() => _tokenStorage.readRememberMe();
+
+  Future<void> saveRememberMe({required bool remember, required String email}) async {
+    await _tokenStorage.writeRememberMe(remember);
+    if (remember) {
+      await _tokenStorage.writeRememberedEmail(email);
+    } else {
+      await _tokenStorage.clearRememberedEmail();
+    }
+  }
+
   Future<void> initialize() async {
     _status = AuthStatus.loading;
     notifyListeners();

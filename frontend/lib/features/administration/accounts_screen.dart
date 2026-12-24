@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/utils/status_utils.dart';
 import '../../models/profile.dart';
 import '../../models/user.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/admin_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
@@ -16,8 +17,12 @@ class AccountsScreen extends StatefulWidget {
   State<AccountsScreen> createState() => _AccountsScreenState();
 }
 
-class _AccountsScreenState extends State<AccountsScreen> {
+class _AccountsScreenState extends State<AccountsScreen>
+    with AutoRefreshMixin {
   final _searchController = TextEditingController();
+
+  @override
+  void onDataSync() => _load(reset: true);
   final List<AdminUser> _items = [];
   Role? _roleFilter;
   bool _initialLoading = true;
@@ -41,7 +46,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
   Future<void> _load({bool reset = false}) async {
     if (reset) {
       setState(() {
-        _initialLoading = true;
+        _initialLoading = _items.isEmpty;
         _error = null;
       });
     } else {
@@ -223,7 +228,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
       itemCount: _items.length + (_page < _pages ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) {

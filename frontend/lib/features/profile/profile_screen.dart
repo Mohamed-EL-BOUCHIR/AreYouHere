@@ -1,18 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/utils/formatters.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/utils/status_utils.dart';
-import '../../models/profile.dart';
-import '../../models/user.dart';
+import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/notification_provider.dart';
-import '../../providers/theme_provider.dart';
 import '../../services/profile_service.dart';
-import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
-import '../../shared/change_password_dialog.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -22,212 +16,246 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  late Future<_ProfileBundle> _future;
+  final _formKey = GlobalKey<FormState>();
+  final _currentController = TextEditingController();
+  final _newController = TextEditingController();
+  final _confirmController = TextEditingController();
+
+  bool _obscureCurrent = true;
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
+  bool _saving = false;
+  String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    _future = _load();
+  void dispose() {
+    _currentController.dispose();
+    _newController.dispose();
+    _confirmController.dispose();
+    super.dispose();
   }
 
-  Future<_ProfileBundle> _load() async {
-    final auth = context.read<AuthProvider>();
-    final user = auth.user;
-    if (user == null) throw StateError('Utilisateur non connecté');
-    final profileService = context.read<ProfileService>();
-    if (user.role == Role.student) {
-      final profile = await profileService.getStudentProfile();
-      return _ProfileBundle(user: profile.user ?? user, student: profile);
+  Future<void> _submitPasswordChange() async {
+    if (!_formKey.currentState!.validate() || _saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await context.read<AuthProvider>().changePassword(
+            currentPassword: _currentController.text,
+            newPassword: _newController.text,
+          );
+      if (!mounted) return;
+      _currentController.clear();
+      _newController.clear();
+      _confirmController.clear();
+      showAppMessage(
+        context,
+        'Mot de passe mis à jour. Veuillez vous reconnecter.',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error is ApiException ? error.message : error.toString();
+      });
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    if (user.role == Role.professor) {
-      final profile = await profileService.getProfessorProfile();
-      return _ProfileBundle(user: profile.user ?? user, professor: profile);
-    }
-    return _ProfileBundle(user: user);
-  }
-
-  void _refresh() {
-    setState(() => _future = _load());
-  }
-
-  Future<void> _changePassword() async {
-    await showDialog<bool>(
-      context: context,
-      builder: (_) => const ChangePasswordDialog(),
-    );
-  }
-
-  Future<void> _logout() async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Déconnexion',
-      message: 'Voulez-vous vraiment vous déconnecter ?',
-      confirmLabel: 'Se déconnecter',
-    );
-    if (!confirmed || !mounted) return;
-    context.read<NotificationProvider>().reset();
-    await context.read<AuthProvider>().logout();
-    if (mounted) context.go('/login');
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<AuthProvider>().user;
+    final scheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Profil')),
-      body: RefreshIndicator(
-        onRefresh: () async => _refresh(),
-        child: AsyncView<_ProfileBundle>(
-          future: _future,
-          onRetry: _refresh,
-          loadingLabel: 'Chargement du profil…',
-          builder: (context, bundle) => ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _ProfileHeader(user: bundle.user),
-              const SizedBox(height: 12),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SectionHeader(title: 'Informations du compte'),
-                    InfoRow(label: 'Nom complet', value: bundle.user.fullName),
-                    InfoRow(label: 'Email', value: bundle.user.email),
-                    InfoRow(label: 'Rôle', value: roleLabel(bundle.user.role)),
-                    InfoRow(
-                      label: 'Statut',
-                      value: bundle.user.isActive ? 'Actif' : 'Inactif',
-                    ),
-                    InfoRow(
-                      label: 'Dernière connexion',
-                      value: Formatters.dateTime(bundle.user.lastLoginAt),
-                    ),
-                    if (bundle.student != null) ...[
-                      const Divider(height: 20),
-                      InfoRow(
-                        label: 'Numéro étudiant',
-                        value: bundle.student!.studentNumber,
-                      ),
-                      InfoRow(
-                        label: 'Groupe académique',
-                        value: bundle.student!.academicGroup?.name ?? 'Non assigné',
-                      ),
-                    ],
-                    if (bundle.professor != null) ...[
-                      const Divider(height: 20),
-                      InfoRow(
-                        label: 'Numéro employé',
-                        value: bundle.professor!.employeeNumber,
-                      ),
-                      InfoRow(
-                        label: 'Département',
-                        value: bundle.professor!.department ?? 'Non renseigné',
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              AppCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.lock_reset),
-                      title: const Text('Changer le mot de passe'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: _changePassword,
-                    ),
-                    const Divider(height: 1),
-                    Consumer<ThemeProvider>(
-                      builder: (context, themeProvider, _) => ListTile(
-                        leading: Icon(
-                          themeProvider.themeMode == ThemeMode.dark
-                              ? Icons.dark_mode
-                              : Icons.light_mode,
+      body: user == null
+          ? const Center(child: Text('Utilisateur non connecté'))
+          : Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 24,
                         ),
-                        title: const Text('Mode sombre'),
-                        trailing: Switch(
-                          value: themeProvider.themeMode == ThemeMode.dark,
-                          onChanged: (value) => themeProvider.setThemeMode(
-                            value ? ThemeMode.dark : ThemeMode.light,
+                        child: Row(
+                          children: [
+                            SizedBox.square(
+                              dimension: 68,
+                              child: UserPhotoAvatar(
+                                firstName: user.firstName,
+                                lastName: user.lastName,
+                                radius: 34,
+                                color: roleColor(user.role),
+                                photoLoader: () =>
+                                    context.read<ProfileService>().getMyPhoto(),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    user.fullName,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    user.email,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      AppCard(
+                        padding: const EdgeInsets.all(22),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Modifier le mot de passe',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 16),
+                              TextFormField(
+                                controller: _currentController,
+                                obscureText: _obscureCurrent,
+                                decoration: InputDecoration(
+                                  labelText: 'Mot de passe actuel',
+                                  prefixIcon:
+                                      const Icon(Icons.lock_outline_rounded),
+                                  suffixIcon: IconButton(
+                                    onPressed: () => setState(
+                                      () => _obscureCurrent = !_obscureCurrent,
+                                    ),
+                                    icon: Icon(
+                                      _obscureCurrent
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                    ),
+                                  ),
+                                ),
+                                validator: (value) => Validators.required(
+                                  value,
+                                  field: 'Le mot de passe actuel',
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              TextFormField(
+                                controller: _newController,
+                                obscureText: _obscureNew,
+                                decoration: InputDecoration(
+                                  labelText: 'Nouveau mot de passe',
+                                  prefixIcon:
+                                      const Icon(Icons.key_outlined),
+                                  suffixIcon: IconButton(
+                                    onPressed: () => setState(
+                                      () => _obscureNew = !_obscureNew,
+                                    ),
+                                    icon: Icon(
+                                      _obscureNew
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                    ),
+                                  ),
+                                ),
+                                validator: Validators.password,
+                              ),
+                              const SizedBox(height: 14),
+                              TextFormField(
+                                controller: _confirmController,
+                                obscureText: _obscureConfirm,
+                                decoration: InputDecoration(
+                                  labelText:
+                                      'Confirmer le nouveau mot de passe',
+                                  prefixIcon: const Icon(
+                                    Icons.check_circle_outline_rounded,
+                                  ),
+                                  suffixIcon: IconButton(
+                                    onPressed: () => setState(
+                                      () => _obscureConfirm = !_obscureConfirm,
+                                    ),
+                                    icon: Icon(
+                                      _obscureConfirm
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                    ),
+                                  ),
+                                ),
+                                validator: (value) {
+                                  if (value != _newController.text) {
+                                    return 'Les mots de passe ne correspondent pas.';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              if (_error != null) ...[
+                                const SizedBox(height: 12),
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: scheme.errorContainer,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    _error!,
+                                    style: TextStyle(
+                                      color: scheme.onErrorContainer,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 18),
+                              FilledButton(
+                                onPressed:
+                                    _saving ? null : _submitPasswordChange,
+                                child: _saving
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Text('Enregistrer'),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: Icon(
-                        Icons.logout,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                      title: Text(
-                        'Déconnexion',
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
-                      ),
-                      onTap: _logout,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileBundle {
-  final UserModel user;
-  final StudentProfile? student;
-  final ProfessorProfile? professor;
-
-  const _ProfileBundle({required this.user, this.student, this.professor});
-}
-
-class _ProfileHeader extends StatelessWidget {
-  final UserModel user;
-
-  const _ProfileHeader({required this.user});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AppCard(
-      child: Row(
-        children: [
-          UserPhotoAvatar(
-            firstName: user.firstName,
-            lastName: user.lastName,
-            radius: 32,
-            color: roleColor(user.role),
-            photoLoader: () => context.read<ProfileService>().getMyPhoto(),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user.fullName,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  user.email,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                UserRoleBadge(role: user.role),
-              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

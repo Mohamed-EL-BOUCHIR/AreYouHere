@@ -1,22 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/network/page_utils.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/status_utils.dart';
 import '../../models/attendance.dart';
-import '../../models/profile.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/attendance_service.dart';
-import '../../services/course_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
-
-class _SessionDetailBundle {
-  final AttendanceSession session;
-  final List<StudentProfile> students;
-
-  const _SessionDetailBundle({required this.session, required this.students});
-}
 
 class SessionDetailScreen extends StatefulWidget {
   final int sessionId;
@@ -27,9 +18,12 @@ class SessionDetailScreen extends StatefulWidget {
   State<SessionDetailScreen> createState() => _SessionDetailScreenState();
 }
 
-class _SessionDetailScreenState extends State<SessionDetailScreen> {
-  late Future<_SessionDetailBundle> _future;
-  bool _working = false;
+class _SessionDetailScreenState extends State<SessionDetailScreen>
+    with AutoRefreshMixin {
+  late Future<AttendanceSession> _future;
+
+  @override
+  void onDataSync() => _refresh();
 
   @override
   void initState() {
@@ -37,123 +31,32 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     _future = _load();
   }
 
-  Future<_SessionDetailBundle> _load() async {
-    final attendance = context.read<AttendanceService>();
-    final courses = context.read<CourseService>();
-    final session = await attendance.getSession(widget.sessionId);
-    final students = await fetchAllPages(
-      (page) => courses.courseStudents(
-        session.courseId,
-        page: page,
-        size: 100,
-      ),
-    );
-    return _SessionDetailBundle(session: session, students: students);
-  }
+  Future<AttendanceSession> _load() =>
+      context.read<AttendanceService>().getSession(widget.sessionId);
 
   void _refresh() => setState(() => _future = _load());
 
-  Future<void> _start() async {
-    setState(() => _working = true);
-    try {
-      await context.read<AttendanceService>().startSession(widget.sessionId);
-      if (!mounted) return;
-      showAppMessage(context, 'Séance démarrée.');
-      _refresh();
-    } catch (error) {
-      if (mounted) showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _working = false);
-    }
-  }
-
-  Future<void> _close() async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Clôturer la séance',
-      message: 'Une fois clôturée, les présences ne pourront plus être modifiées.',
-      confirmLabel: 'Clôturer',
-    );
-    if (!confirmed || !mounted) return;
-    setState(() => _working = true);
-    try {
-      await context.read<AttendanceService>().closeSession(widget.sessionId);
-      if (!mounted) return;
-      showAppMessage(context, 'Séance clôturée.');
-      _refresh();
-    } catch (error) {
-      if (mounted) showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _working = false);
-    }
-  }
-
-  Future<void> _markAttendance(_SessionDetailBundle bundle) async {
-    final markedIds = bundle.session.records.map((r) => r.studentId).toSet();
-    final remaining = bundle.students
-        .where((student) => !markedIds.contains(student.id))
-        .toList();
-    if (remaining.isEmpty) {
-      showAppMessage(context, 'Tous les étudiants inscrits ont déjà un enregistrement.');
-      return;
-    }
-    final result = await showDialog<_MarkPayload>(
-      context: context,
-      builder: (_) => _MarkAttendanceDialog(students: remaining),
-    );
-    if (result == null || !mounted) return;
-    try {
-      await context.read<AttendanceService>().markAttendance(
-            sessionId: widget.sessionId,
-            studentId: result.studentId,
-            status: result.status,
-            note: result.note,
-          );
-      if (!mounted) return;
-      showAppMessage(context, 'Présence enregistrée.');
-      _refresh();
-    } catch (error) {
-      if (mounted) showAppError(context, error);
-    }
-  }
-
-  Future<void> _editRecord(AttendanceRecord record) async {
-    final result = await showDialog<_MarkPayload>(
-      context: context,
-      builder: (_) => _EditRecordDialog(record: record),
-    );
-    if (result == null || !mounted) return;
-    try {
-      await context.read<AttendanceService>().updateRecord(
-            record.id,
-            status: result.status,
-            note: result.note,
-          );
-      if (!mounted) return;
-      showAppMessage(context, 'Enregistrement mis à jour.');
-      _refresh();
-    } catch (error) {
-      if (mounted) showAppError(context, error);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Détail de la séance')),
+      appBar: AppBar(title: const Text('Résultats de la séance')),
       body: RefreshIndicator(
         onRefresh: () async => _refresh(),
-        child: AsyncView<_SessionDetailBundle>(
+        child: AsyncView<AttendanceSession>(
           future: _future,
           onRetry: _refresh,
-          loadingLabel: 'Chargement de la séance…',
-          builder: (context, bundle) {
-            final session = bundle.session;
-            final present = session.records.where((r) => r.status == AttendanceStatus.present).length;
-            final absent = session.records.where((r) => r.status == AttendanceStatus.absent).length;
-            final late = session.records.where((r) => r.status == AttendanceStatus.late).length;
+          loadingLabel: 'Chargement des résultats…',
+          builder: (context, session) {
+            final absents = session.records
+                .where((r) => r.status != AttendanceStatus.present)
+                .toList();
+            final presents = session.records
+                .where((r) => r.status == AttendanceStatus.present)
+                .toList();
+
             return ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
               children: [
                 AppCard(
                   child: Column(
@@ -163,11 +66,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '${session.courseCode} • ${session.courseName}',
+                              session.courseName,
                               style: Theme.of(context)
                                   .textTheme
                                   .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                                  ?.copyWith(fontWeight: FontWeight.w800),
                             ),
                           ),
                           StatusBadge(
@@ -176,99 +79,78 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                           ),
                         ],
                       ),
-                      const Divider(height: 24),
-                      InfoRow(
-                        label: 'Date',
-                        value: Formatters.date(session.sessionDate),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${Formatters.date(session.sessionDate)} · ${Formatters.time(session.startTime)}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                       ),
-                      InfoRow(
-                        label: 'Horaire',
-                        value: '${Formatters.time(session.startTime)}'
-                            '${session.endTime != null ? ' - ${Formatters.time(session.endTime)}' : ''}',
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _SummaryPill(
+                              label: 'Absents',
+                              count: absents.length,
+                              color: const Color(0xFFC62828),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _SummaryPill(
+                              label: 'Présents',
+                              count: presents.length,
+                              color: const Color(0xFF2E7D32),
+                            ),
+                          ),
+                        ],
                       ),
-                      InfoRow(
-                        label: 'Présents / absents / retards',
-                        value: '$present / $absent / $late',
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.lock_outline,
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Consultation uniquement. Une absence ne peut être rectifiée que via une réclamation.',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelSmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
                       ),
-                      if (session.closedAt != null)
-                        InfoRow(
-                          label: 'Clôturée le',
-                          value: Formatters.dateTime(session.closedAt),
-                        ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                if (session.status == SessionStatus.scheduled)
-                  FilledButton.icon(
-                    onPressed: _working ? null : _start,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Démarrer la séance'),
-                  ),
-                if (session.status == SessionStatus.active) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _working ? null : () => _markAttendance(bundle),
-                          icon: const Icon(Icons.person_add_alt),
-                          label: const Text('Marquer une présence'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: _working ? null : _close,
-                        icon: const Icon(Icons.lock_outline),
-                        label: const Text('Clôturer'),
-                      ),
-                    ],
-                  ),
-                ],
-                SectionHeader(title: 'Enregistrements (${session.records.length})'),
-                if (session.records.isEmpty)
-                  const AppCard(
-                    child: AppEmptyView(
-                      icon: Icons.fact_check_outlined,
-                      title: 'Aucun enregistrement',
-                      subtitle: 'Marquez les présences des étudiants inscrits.',
+                const SizedBox(height: 16),
+                SectionHeader(title: 'Absents (${absents.length})'),
+                if (absents.isEmpty)
+                  AppCard(
+                    child: Text(
+                      'Aucun étudiant absent.',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
                   )
                 else
-                  ...session.records.map(
-                    (record) => Card(
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.person_outline,
-                          color: attendanceStatusColor(record.status),
-                        ),
-                        title: Text(
-                          record.studentName,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(record.studentNumber),
-                            if (record.note != null && record.note!.isNotEmpty)
-                              Text('Note : ${record.note}'),
-                            const SizedBox(height: 4),
-                            StatusBadge(
-                              label: attendanceStatusLabel(record.status),
-                              color: attendanceStatusColor(record.status),
-                            ),
-                          ],
-                        ),
-                        isThreeLine: true,
-                        trailing: session.status == SessionStatus.active
-                            ? IconButton(
-                                tooltip: 'Modifier',
-                                onPressed: () => _editRecord(record),
-                                icon: const Icon(Icons.edit_outlined),
-                              )
-                            : null,
-                      ),
+                  ...absents.map((record) => _ReadOnlyRecordTile(record: record)),
+                const SizedBox(height: 14),
+                SectionHeader(title: 'Présents (${presents.length})'),
+                if (presents.isEmpty)
+                  AppCard(
+                    child: Text(
+                      'Aucun étudiant présent.',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
-                  ),
+                  )
+                else
+                  ...presents.map((record) => _ReadOnlyRecordTile(record: record)),
               ],
             );
           },
@@ -278,183 +160,93 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   }
 }
 
-class _MarkPayload {
-  final int studentId;
-  final AttendanceStatus status;
-  final String? note;
+class _SummaryPill extends StatelessWidget {
+  final String label;
+  final int count;
+  final Color color;
 
-  const _MarkPayload({required this.studentId, required this.status, this.note});
-}
-
-class _MarkAttendanceDialog extends StatefulWidget {
-  final List<StudentProfile> students;
-
-  const _MarkAttendanceDialog({required this.students});
-
-  @override
-  State<_MarkAttendanceDialog> createState() => _MarkAttendanceDialogState();
-}
-
-class _MarkAttendanceDialogState extends State<_MarkAttendanceDialog> {
-  int? _studentId;
-  AttendanceStatus _status = AttendanceStatus.present;
-  final _noteController = TextEditingController();
-
-  @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
-  }
+  const _SummaryPill({
+    required this.label,
+    required this.count,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Marquer une présence'),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<int>(
-              initialValue: _studentId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Étudiant'),
-              items: widget.students
-                  .map(
-                    (student) => DropdownMenuItem<int>(
-                      value: student.id,
-                      child: Text(
-                        '${student.user?.fullName ?? 'Étudiant'} (${student.studentNumber})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) => setState(() => _studentId = value),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<AttendanceStatus>(
-              initialValue: _status,
-              decoration: const InputDecoration(labelText: 'Statut'),
-              items: AttendanceStatus.values
-                  .map(
-                    (status) => DropdownMenuItem(
-                      value: status,
-                      child: Text(attendanceStatusLabel(status)),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) {
-                if (value != null) setState(() => _status = value);
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteController,
-              maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Note (optionnelle)'),
-            ),
-          ],
-        ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Annuler'),
-        ),
-        FilledButton(
-          onPressed: () {
-            if (_studentId == null) return;
-            Navigator.of(context).pop(
-              _MarkPayload(
-                studentId: _studentId!,
-                status: _status,
-                note: _noteController.text,
-              ),
-            );
-          },
-          child: const Text('Enregistrer'),
-        ),
-      ],
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+          Text(
+            '$count',
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _EditRecordDialog extends StatefulWidget {
+class _ReadOnlyRecordTile extends StatelessWidget {
   final AttendanceRecord record;
 
-  const _EditRecordDialog({required this.record});
-
-  @override
-  State<_EditRecordDialog> createState() => _EditRecordDialogState();
-}
-
-class _EditRecordDialogState extends State<_EditRecordDialog> {
-  late AttendanceStatus _status;
-  late final TextEditingController _noteController;
-
-  @override
-  void initState() {
-    super.initState();
-    _status = widget.record.status;
-    _noteController = TextEditingController(text: widget.record.note ?? '');
-  }
-
-  @override
-  void dispose() {
-    _noteController.dispose();
-    super.dispose();
-  }
+  const _ReadOnlyRecordTile({required this.record});
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.record.studentName),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<AttendanceStatus>(
-              initialValue: _status,
-              decoration: const InputDecoration(labelText: 'Statut'),
-              items: AttendanceStatus.values
-                  .map(
-                    (status) => DropdownMenuItem(
-                      value: status,
-                      child: Text(attendanceStatusLabel(status)),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) {
-                if (value != null) setState(() => _status = value);
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteController,
-              maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Note'),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Annuler'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(
-            _MarkPayload(
-              studentId: widget.record.studentId,
-              status: _status,
-              note: _noteController.text,
+    final scheme = Theme.of(context).colorScheme;
+    final color = attendanceStatusColor(record.status);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        child: ListTile(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: scheme.outlineVariant.withValues(alpha: 0.45),
             ),
           ),
-          child: const Text('Enregistrer'),
+          leading: CircleAvatar(
+            backgroundColor: color.withValues(alpha: 0.14),
+            foregroundColor: color,
+            child: Icon(
+              record.status == AttendanceStatus.present
+                  ? Icons.check
+                  : Icons.close,
+              size: 18,
+            ),
+          ),
+          title: Text(
+            record.studentName,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(record.studentNumber),
+          trailing: StatusBadge(
+            label: attendanceStatusLabel(record.status),
+            color: color,
+          ),
         ),
-      ],
+      ),
     );
   }
 }

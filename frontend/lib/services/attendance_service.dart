@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../core/network/api_client.dart';
 import '../core/network/api_endpoints.dart';
 import '../models/attendance.dart';
@@ -54,6 +56,9 @@ class AttendanceService {
         as Map<String, dynamic>;
     return AttendanceSession.fromJson(data);
   }
+
+  Future<Uint8List> downloadSessionVideo(int sessionId) =>
+      apiClient.getBytes(ApiEndpoints.sessionVideo(sessionId));
 
   Future<AttendanceSession> startSession(int sessionId) async {
     final data = await apiClient.post(ApiEndpoints.startSession(sessionId))

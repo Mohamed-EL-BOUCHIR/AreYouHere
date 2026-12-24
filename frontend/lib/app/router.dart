@@ -16,9 +16,10 @@ import '../features/courses/course_detail_screen.dart';
 import '../features/courses/course_form_screen.dart';
 import '../features/courses/courses_screen.dart';
 import '../features/notifications/notifications_screen.dart';
+import '../features/professors/manual_attendance_screen.dart';
 import '../features/professors/professor_home_screen.dart';
+import '../features/professors/quick_session_sheet.dart';
 import '../features/professors/session_detail_screen.dart';
-import '../features/professors/session_form_screen.dart';
 import '../features/professors/sessions_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/student/student_attendance_screen.dart';
@@ -71,7 +72,8 @@ GoRouter createRouter(AuthProvider authProvider) {
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => RoleShell(
           navigationShell: navigationShell,
-          titles: const ['Étudiant', 'Cours', 'Mes présences', 'Réclamations', 'Notifications'],
+          floatingBottomBar: true,
+          titles: const ['Étudiant', 'Modules', 'Mes présences', 'Réclamations', 'Notifications'],
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
@@ -81,7 +83,7 @@ GoRouter createRouter(AuthProvider authProvider) {
             NavigationDestination(
               icon: Icon(Icons.menu_book_outlined),
               selectedIcon: Icon(Icons.menu_book),
-              label: 'Cours',
+              label: 'Modules',
             ),
             NavigationDestination(
               icon: Icon(Icons.fact_check_outlined),
@@ -171,23 +173,28 @@ GoRouter createRouter(AuthProvider authProvider) {
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => RoleShell(
           navigationShell: navigationShell,
+          floatingBottomBar: true,
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => showQuickSessionSheet(context),
+            icon: const Icon(Icons.add),
+            label: const Text('Séance'),
+          ),
           titles: const [
-            'Professeur',
-            'Cours',
+            'Dashboard',
+            'Modules',
             'Séances',
             'Réclamations',
-            'Présence intelligente',
           ],
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.dashboard_outlined),
               selectedIcon: Icon(Icons.dashboard),
-              label: 'Accueil',
+              label: 'Dashboard',
             ),
             NavigationDestination(
               icon: Icon(Icons.menu_book_outlined),
               selectedIcon: Icon(Icons.menu_book),
-              label: 'Cours',
+              label: 'Modules',
             ),
             NavigationDestination(
               icon: Icon(Icons.event_note_outlined),
@@ -198,11 +205,6 @@ GoRouter createRouter(AuthProvider authProvider) {
               icon: Icon(Icons.assignment_outlined),
               selectedIcon: Icon(Icons.assignment),
               label: 'Réclamations',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.auto_awesome_outlined),
-              selectedIcon: Icon(Icons.auto_awesome),
-              label: 'Présence IA',
             ),
           ],
         ),
@@ -222,24 +224,10 @@ GoRouter createRouter(AuthProvider authProvider) {
                 builder: (context, state) => const CoursesScreen(),
                 routes: [
                   GoRoute(
-                    path: 'new',
-                    builder: (context, state) => const CourseFormScreen(),
-                  ),
-                  GoRoute(
                     path: ':id',
                     builder: (context, state) => CourseDetailScreen(
                       courseId: int.parse(state.pathParameters['id']!),
                     ),
-                    routes: [
-                      GoRoute(
-                        path: 'edit',
-                        builder: (context, state) => CourseFormScreen(
-                          course: state.extra is Course
-                              ? state.extra as Course
-                              : null,
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),
@@ -251,10 +239,6 @@ GoRouter createRouter(AuthProvider authProvider) {
                 path: '/professor/sessions',
                 builder: (context, state) => const SessionsScreen(),
                 routes: [
-                  GoRoute(
-                    path: 'new',
-                    builder: (context, state) => const SessionFormScreen(),
-                  ),
                   GoRoute(
                     path: ':id',
                     builder: (context, state) => SessionDetailScreen(
@@ -281,31 +265,38 @@ GoRouter createRouter(AuthProvider authProvider) {
               ),
             ],
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/professor/ai',
-                builder: (context, state) => const AiAnalysisScreen(),
-              ),
-            ],
-          ),
         ],
+      ),
+      GoRoute(
+        path: '/professor/sessions/:id/rollcall',
+        builder: (context, state) => ManualAttendanceScreen(
+          sessionId: int.parse(state.pathParameters['id']!),
+        ),
+      ),
+      GoRoute(
+        path: '/professor/ai',
+        builder: (context, state) {
+          final raw = state.uri.queryParameters['sessionId'];
+          final sessionId = raw != null ? int.tryParse(raw) : null;
+          return AiAnalysisScreen(initialSessionId: sessionId);
+        },
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => RoleShell(
           navigationShell: navigationShell,
+          floatingBottomBar: true,
           titles: const [
             'Administration',
             'Comptes',
-            'Cours',
-            'Groupes',
+            'Modules',
+            'Filières',
             'Réclamations',
           ],
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.insights_outlined),
               selectedIcon: Icon(Icons.insights),
-              label: 'Tableau de bord',
+              label: 'Dashboard',
             ),
             NavigationDestination(
               icon: Icon(Icons.people_outline),
@@ -315,12 +306,12 @@ GoRouter createRouter(AuthProvider authProvider) {
             NavigationDestination(
               icon: Icon(Icons.menu_book_outlined),
               selectedIcon: Icon(Icons.menu_book),
-              label: 'Cours',
+              label: 'Modules',
             ),
             NavigationDestination(
               icon: Icon(Icons.groups_outlined),
               selectedIcon: Icon(Icons.groups),
-              label: 'Groupes',
+              label: 'Filières',
             ),
             NavigationDestination(
               icon: Icon(Icons.assignment_outlined),

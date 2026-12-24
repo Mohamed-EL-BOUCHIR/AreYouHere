@@ -7,6 +7,7 @@ import '../../core/utils/status_utils.dart';
 import '../../models/attendance.dart';
 import '../../models/justification.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/attendance_service.dart';
 import '../../services/justification_service.dart';
 import '../../widgets/async_view.dart';
@@ -33,8 +34,12 @@ class ProfessorHomeScreen extends StatefulWidget {
   State<ProfessorHomeScreen> createState() => _ProfessorHomeScreenState();
 }
 
-class _ProfessorHomeScreenState extends State<ProfessorHomeScreen> {
+class _ProfessorHomeScreenState extends State<ProfessorHomeScreen>
+    with AutoRefreshMixin {
   late Future<_ProfessorHomeData> _future;
+
+  @override
+  void onDataSync() => _refresh();
 
   @override
   void initState() {
@@ -74,7 +79,7 @@ class _ProfessorHomeScreenState extends State<ProfessorHomeScreen> {
         builder: (context, data) {
           final overall = data.report.overall;
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
             children: [
               AppCard(
                 child: Row(
@@ -99,7 +104,7 @@ class _ProfessorHomeScreenState extends State<ProfessorHomeScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Vue d’ensemble de vos cours et séances',
+                            'Vue d’ensemble de vos modules et séances',
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                         ],
@@ -142,7 +147,7 @@ class _ProfessorHomeScreenState extends State<ProfessorHomeScreen> {
                           value: '${overall.totalRecords}',
                           icon: Icons.fact_check_outlined,
                           color: const Color(0xFF6A1B9A),
-                          subtitle: '${overall.late} retard(s)',
+                          subtitle: '${overall.present} présence(s)',
                         ),
                       ),
                       SizedBox(
@@ -159,41 +164,8 @@ class _ProfessorHomeScreenState extends State<ProfessorHomeScreen> {
                 },
               ),
               const SizedBox(height: 8),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SectionHeader(title: 'Actions rapides'),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: () => context
-                              .push<bool>('/professor/sessions/new')
-                              .then((changed) {
-                            if (changed == true) _refresh();
-                          }),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Nouvelle séance'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () => context.go('/professor/ai'),
-                          icon: const Icon(Icons.auto_awesome_outlined),
-                          label: const Text('Présence intelligente'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () => context.go('/professor/complaints'),
-                          icon: const Icon(Icons.description_outlined),
-                          label: const Text('Réclamations'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
               if (data.report.perCourse.isNotEmpty) ...[
-                const SectionHeader(title: 'Statistiques par cours'),
+                const SectionHeader(title: 'Statistiques par module'),
                 ...data.report.perCourse.map(
                   (course) => AppCard(
                     padding: const EdgeInsets.all(14),
@@ -224,8 +196,7 @@ class _ProfessorHomeScreenState extends State<ProfessorHomeScreen> {
                         const SizedBox(height: 6),
                         Text(
                           '${course.stats.present} présent(s) • '
-                          '${course.stats.absent} absent(s) • '
-                          '${course.stats.late} retard(s)',
+                          '${course.stats.absent} absent(s)',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],

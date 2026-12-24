@@ -105,7 +105,10 @@ class AppEmptyView extends StatelessWidget {
   }
 }
 
-class AsyncView<T> extends StatelessWidget {
+/// Renders an asynchronous [future], retaining the last resolved value during
+/// subsequent background refreshes so UI mutations update smoothly in-place
+/// without flashing a full-screen loading indicator.
+class AsyncView<T> extends StatefulWidget {
   final Future<T> future;
   final Widget Function(BuildContext context, T data) builder;
   final VoidCallback? onRetry;
@@ -120,23 +123,46 @@ class AsyncView<T> extends StatelessWidget {
   });
 
   @override
+  State<AsyncView<T>> createState() => _AsyncViewState<T>();
+}
+
+class _AsyncViewState<T> extends State<AsyncView<T>> {
+  T? _lastData;
+  bool _hasResolvedOnce = false;
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<T>(
-      future: future,
+      future: widget.future,
       builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.done &&
+            !snapshot.hasError &&
+            snapshot.hasData) {
+          _lastData = snapshot.data;
+          _hasResolvedOnce = true;
+          return widget.builder(context, snapshot.data as T);
+        }
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return AppLoading(label: loadingLabel);
+          if (_hasResolvedOnce && _lastData != null) {
+            return widget.builder(context, _lastData as T);
+          }
+          return AppLoading(label: widget.loadingLabel);
         }
         if (snapshot.hasError) {
+          if (_hasResolvedOnce && _lastData != null) {
+            return widget.builder(context, _lastData as T);
+          }
           return AppErrorView(
             message: snapshot.error.toString(),
-            onRetry: onRetry,
+            onRetry: widget.onRetry,
           );
         }
         if (!snapshot.hasData) {
           return const AppEmptyView(title: 'Aucune donnée disponible');
         }
-        return builder(context, snapshot.data as T);
+        _lastData = snapshot.data;
+        _hasResolvedOnce = true;
+        return widget.builder(context, snapshot.data as T);
       },
     );
   }

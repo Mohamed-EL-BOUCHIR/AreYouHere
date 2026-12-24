@@ -182,19 +182,23 @@ class ApiException implements Exception {
     'Current password is incorrect': 'Le mot de passe actuel est incorrect.',
     'New password must be different from current password':
         'Le nouveau mot de passe doit être différent de l’ancien.',
-    'You are not assigned to this course': 'Vous n’êtes pas assigné à ce cours.',
+    'You are not assigned to this course': 'Vous n’êtes pas assigné à ce module.',
     'You can only access your own data':
         'Vous ne pouvez accéder qu’à vos propres données.',
     'Insufficient role permissions': 'Votre rôle ne permet pas cette action.',
-    'You are not enrolled in this course': 'Vous n’êtes pas inscrit à ce cours.',
+    'You are not enrolled in this course': 'Vous n’êtes pas inscrit à ce module.',
     'Only administrators can assign a professor':
         'Seul un administrateur peut assigner un professeur.',
-    'Course not found': 'Cours introuvable.',
+    'Only administrators can create modules':
+        'Seul un administrateur peut créer un module.',
+    'Only administrators can modify modules':
+        'Seul un administrateur peut modifier un module.',
+    'Course not found': 'Module introuvable.',
     'Student not found': 'Étudiant introuvable.',
     'Professor not found': 'Professeur introuvable.',
     'Professor profile not found': 'Profil du professeur introuvable.',
     'User not found': 'Utilisateur introuvable.',
-    'Academic group not found': 'Groupe académique introuvable.',
+    'Academic group not found': 'Filière introuvable.',
     'Attendance session not found': 'Séance introuvable.',
     'Attendance record not found': 'Enregistrement de présence introuvable.',
     'Justification not found': 'Réclamation introuvable.',
@@ -205,13 +209,15 @@ class ApiException implements Exception {
         'Un étudiant avec ce numéro existe déjà.',
     'A professor with this employee number already exists':
         'Un professeur avec ce numéro employé existe déjà.',
-    'A course with this code already exists': 'Un cours avec ce code existe déjà.',
+    'A course with this code already exists': 'Un module avec ce code existe déjà.',
     'An academic group with this name already exists':
-        'Un groupe avec ce nom existe déjà.',
+        'Une filière avec ce nom existe déjà.',
     'Cannot assign an inactive professor': 'Impossible d’assigner un professeur inactif.',
     'Cannot enroll an inactive student': 'Impossible d’inscrire un étudiant inactif.',
     'Student is already enrolled in this course':
-        'Cet étudiant est déjà inscrit à ce cours.',
+        'Cet étudiant est déjà inscrit à ce module.',
+    'All students in a course must belong to the same major/academic group':
+        'Tous les étudiants d’un module doivent appartenir à la même filière.',
     'A profile photo is required for students':
         'Une photo de profil est obligatoire pour un étudiant.',
     'A student number is required': 'Le numéro étudiant est requis.',

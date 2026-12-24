@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../constants/app_constants.dart';
+import '../../providers/data_sync_provider.dart';
 import '../storage/token_storage.dart';
 import 'api_endpoints.dart';
 import 'api_exception.dart';
@@ -15,6 +16,7 @@ class ApiClient {
   final Dio _refreshDio;
   String _rootBaseUrl;
   SessionExpiredCallback? onSessionExpired;
+  VoidCallback? onDataMutated;
   Future<bool>? _refreshFuture;
 
   ApiClient({
@@ -189,29 +191,54 @@ class ApiClient {
     return cleaned;
   }
 
+  bool _isMutationNotifyPath(String path) {
+    final normalized = path.startsWith('/') ? path.substring(1) : path;
+    return !normalized.startsWith('auth/');
+  }
+
+  void _notifyMutation(String path) {
+    if (!_isMutationNotifyPath(path)) return;
+    DataSyncProvider.instance.notifyDataChanged();
+    if (!identical(
+      onDataMutated,
+      DataSyncProvider.instance.notifyDataChanged,
+    )) {
+      onDataMutated?.call();
+    }
+  }
+
   Future<dynamic> get(String path, {Map<String, dynamic>? queryParameters}) =>
       _execute(() => _dio.get<dynamic>(path, queryParameters: _cleanQuery(queryParameters)));
 
-  Future<dynamic> post(String path, {Object? data, Map<String, dynamic>? queryParameters}) =>
-      _execute(
-        () => _dio.post<dynamic>(
-          path,
-          data: data,
-          queryParameters: _cleanQuery(queryParameters),
-        ),
-      );
+  Future<dynamic> post(String path, {Object? data, Map<String, dynamic>? queryParameters}) async {
+    final res = await _execute(
+      () => _dio.post<dynamic>(
+        path,
+        data: data,
+        queryParameters: _cleanQuery(queryParameters),
+      ),
+    );
+    if (_isMutationNotifyPath(path)) _notifyMutation(path);
+    return res;
+  }
 
-  Future<dynamic> patch(String path, {Object? data, Map<String, dynamic>? queryParameters}) =>
-      _execute(
-        () => _dio.patch<dynamic>(
-          path,
-          data: data,
-          queryParameters: _cleanQuery(queryParameters),
-        ),
-      );
+  Future<dynamic> patch(String path, {Object? data, Map<String, dynamic>? queryParameters}) async {
+    final res = await _execute(
+      () => _dio.patch<dynamic>(
+        path,
+        data: data,
+        queryParameters: _cleanQuery(queryParameters),
+      ),
+    );
+    if (_isMutationNotifyPath(path)) _notifyMutation(path);
+    return res;
+  }
 
-  Future<dynamic> delete(String path, {Object? data}) =>
-      _execute(() => _dio.delete<dynamic>(path, data: data));
+  Future<dynamic> delete(String path, {Object? data}) async {
+    final res = await _execute(() => _dio.delete<dynamic>(path, data: data));
+    if (_isMutationNotifyPath(path)) _notifyMutation(path);
+    return res;
+  }
 
   Future<dynamic> multipart(
     String method,
@@ -243,7 +270,7 @@ class ApiClient {
       receiveTimeout: receiveTimeout,
       sendTimeout: receiveTimeout,
     );
-    return _execute(() {
+    final res = await _execute(() {
       switch (method.toUpperCase()) {
         case 'POST':
           return _dio.post<dynamic>(
@@ -270,6 +297,8 @@ class ApiClient {
           throw UnsupportedError('Unsupported multipart method: $method');
       }
     });
+    if (_isMutationNotifyPath(path)) _notifyMutation(path);
+    return res;
   }
 
   Future<Uint8List> getBytes(String path) async {

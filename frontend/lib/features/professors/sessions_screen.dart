@@ -7,6 +7,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/status_utils.dart';
 import '../../models/attendance.dart';
 import '../../models/course.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/attendance_service.dart';
 import '../../services/course_service.dart';
 import '../../widgets/async_view.dart';
@@ -19,8 +20,12 @@ class SessionsScreen extends StatefulWidget {
   State<SessionsScreen> createState() => _SessionsScreenState();
 }
 
-class _SessionsScreenState extends State<SessionsScreen> {
+class _SessionsScreenState extends State<SessionsScreen>
+    with AutoRefreshMixin {
   late Future<List<AttendanceSession>> _future;
+
+  @override
+  void onDataSync() => _refresh();
   late Future<List<Course>> _coursesFuture;
   SessionStatus? _statusFilter;
   int? _courseFilter;
@@ -54,52 +59,35 @@ class _SessionsScreenState extends State<SessionsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Column(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: FutureBuilder<List<Course>>(
-                      future: _coursesFuture,
-                      builder: (context, snapshot) {
-                        final courses = snapshot.data ?? const [];
-                        return DropdownButtonFormField<int?>(
-                          initialValue: _courseFilter,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Cours',
-                            prefixIcon: Icon(Icons.menu_book_outlined),
-                          ),
-                          items: [
-                            const DropdownMenuItem<int?>(
-                              value: null,
-                              child: Text('Tous les cours'),
-                            ),
-                            ...courses.map(
-                              (course) => DropdownMenuItem<int?>(
-                                value: course.id,
-                                child: Text('${course.code} • ${course.name}'),
-                              ),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            setState(() => _courseFilter = value);
-                            _refresh();
-                          },
-                        );
-                      },
+              FutureBuilder<List<Course>>(
+                future: _coursesFuture,
+                builder: (context, snapshot) {
+                  final courses = snapshot.data ?? const [];
+                  return DropdownButtonFormField<int?>(
+                    initialValue: _courseFilter,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Filtrer par module',
+                      prefixIcon: Icon(Icons.menu_book_outlined),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      final changed = await context.push<bool>(
-                        '/professor/sessions/new',
-                      );
-                      if (changed == true) _refresh();
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('Tous les modules'),
+                      ),
+                      ...courses.map(
+                        (course) => DropdownMenuItem<int?>(
+                          value: course.id,
+                          child: Text(course.name),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(() => _courseFilter = value);
+                      _refresh();
                     },
-                    icon: const Icon(Icons.add),
-                    label: const Text('Séance'),
-                  ),
-                ],
+                  );
+                },
               ),
               const SizedBox(height: 8),
               SingleChildScrollView(
@@ -107,10 +95,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
                 child: Row(
                   children: [
                     _statusChip('Toutes', null),
-                    _statusChip('Planifiées', SessionStatus.scheduled),
-                    _statusChip('En cours', SessionStatus.active),
                     _statusChip('Clôturées', SessionStatus.closed),
-                    _statusChip('Annulées', SessionStatus.cancelled),
+                    _statusChip('En cours', SessionStatus.active),
                   ],
                 ),
               ),
@@ -129,17 +115,17 @@ class _SessionsScreenState extends State<SessionsScreen> {
                   return ListView(
                     children: const [
                       SizedBox(
-                        height: 340,
+                        height: 320,
                         child: AppEmptyView(
                           icon: Icons.event_busy_outlined,
-                          title: 'Aucune séance',
+                          title: 'Aucune séance enregistrée',
                         ),
                       ),
                     ],
                   );
                 }
                 return ListView.builder(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 156),
                   itemCount: sessions.length,
                   itemBuilder: (context, index) {
                     final session = sessions[index];
@@ -150,7 +136,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
                           color: sessionStatusColor(session.status),
                         ),
                         title: Text(
-                          '${session.courseCode} • ${session.courseName}',
+                          session.courseName,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         subtitle: Column(
@@ -158,9 +144,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
                           children: [
                             const SizedBox(height: 2),
                             Text(
-                              '${Formatters.date(session.sessionDate)} • '
-                              '${Formatters.time(session.startTime)}'
-                              '${session.endTime != null ? ' - ${Formatters.time(session.endTime)}' : ''}',
+                              '${Formatters.date(session.sessionDate)} · '
+                              '${Formatters.time(session.startTime)}',
                             ),
                             const SizedBox(height: 6),
                             StatusBadge(

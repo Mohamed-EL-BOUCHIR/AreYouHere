@@ -6,12 +6,13 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/status_utils.dart';
 import '../../models/attendance.dart';
 import '../../models/course.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/attendance_service.dart';
 import '../../services/course_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
 
-enum _AttendanceFilter { all, present, absent, late }
+enum _AttendanceFilter { all, present, absent }
 
 class StudentAttendanceScreen extends StatefulWidget {
   const StudentAttendanceScreen({super.key});
@@ -20,8 +21,12 @@ class StudentAttendanceScreen extends StatefulWidget {
   State<StudentAttendanceScreen> createState() => _StudentAttendanceScreenState();
 }
 
-class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
+class _StudentAttendanceScreenState extends State<StudentAttendanceScreen>
+    with AutoRefreshMixin {
   final List<AttendanceRecord> _items = [];
+
+  @override
+  void onDataSync() => _load(reset: true);
   late Future<List<Course>> _coursesFuture;
   _AttendanceFilter _filter = _AttendanceFilter.all;
   int? _courseId;
@@ -41,9 +46,8 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
   Future<void> _load({bool reset = false}) async {
     if (reset) {
       setState(() {
-        _initialLoading = true;
+        _initialLoading = _items.isEmpty;
         _error = null;
-        if (_items.isNotEmpty) _items.clear();
       });
     } else {
       if (_loadingMore || _page >= _pages) return;
@@ -64,11 +68,6 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
             size: 20,
           ),
         _AttendanceFilter.absent => await service.myAbsences(
-            courseId: _courseId,
-            page: pageNumber,
-            size: 20,
-          ),
-        _AttendanceFilter.late => await service.myLates(
             courseId: _courseId,
             page: pageNumber,
             size: 20,
@@ -113,8 +112,6 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
         return 'Présences';
       case _AttendanceFilter.absent:
         return 'Absences';
-      case _AttendanceFilter.late:
-        return 'Retards';
     }
   }
 
@@ -135,13 +132,13 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
                     initialValue: _courseId,
                     isExpanded: true,
                     decoration: const InputDecoration(
-                      labelText: 'Filtrer par cours',
+                      labelText: 'Filtrer par module',
                       prefixIcon: Icon(Icons.filter_list),
                     ),
                     items: [
                       const DropdownMenuItem<int?>(
                         value: null,
-                        child: Text('Tous les cours'),
+                        child: Text('Tous les modules'),
                       ),
                       ...courses.map(
                         (course) => DropdownMenuItem<int?>(
@@ -212,7 +209,7 @@ class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
       itemCount: _items.length + (_page < _pages ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) {

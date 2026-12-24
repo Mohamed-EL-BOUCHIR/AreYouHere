@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/network/page_utils.dart';
 import '../../models/profile.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/admin_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
@@ -16,8 +17,12 @@ class GroupDetailScreen extends StatefulWidget {
   State<GroupDetailScreen> createState() => _GroupDetailScreenState();
 }
 
-class _GroupDetailScreenState extends State<GroupDetailScreen> {
+class _GroupDetailScreenState extends State<GroupDetailScreen>
+    with AutoRefreshMixin {
   late Future<_GroupData> _future;
+
+  @override
+  void onDataSync() => _reload();
 
   @override
   void initState() {
@@ -41,7 +46,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Détail du groupe')),
+      appBar: AppBar(title: const Text('Détail de la filière')),
       body: RefreshIndicator(
         onRefresh: () async {
           _reload();
@@ -50,10 +55,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         child: AsyncView<_GroupData>(
           future: _future,
           onRetry: _reload,
-          loadingLabel: 'Chargement du groupe…',
+          loadingLabel: 'Chargement de la filière…',
           builder: (context, data) {
             return ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
               children: [
                 AppCard(
                   child: Column(
@@ -88,13 +93,13 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const SectionHeader(title: 'Étudiants du groupe'),
+                const SectionHeader(title: 'Étudiants de la filière'),
                 if (data.students.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 32),
                     child: AppEmptyView(
                       icon: Icons.people_outline,
-                      title: 'Aucun étudiant dans ce groupe',
+                      title: 'Aucun étudiant dans cette filière',
                     ),
                   )
                 else

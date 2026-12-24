@@ -66,9 +66,9 @@ VideoAnalysisResponse _result() {
 }
 
 void main() {
-  testWidgets('attendance report shows the four result categories', (
-    tester,
-  ) async {
+  testWidgets(
+      'attendance report renders absents first and presents below with quick toggles',
+      (tester) async {
     final corrected = <int>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -87,21 +87,27 @@ void main() {
               }) {
                 corrected.add(studentId);
               },
-              onOpenSession: () {},
-              onNewAnalysis: () {},
+              onFinish: () {},
             ),
           ),
         ),
       ),
     );
 
-    expect(find.text('Rapport de présence'), findsOneWidget);
-    expect(find.text('Présents'), findsWidgets);
-    expect(find.text('Absents'), findsWidgets);
-    expect(find.text('Visages inconnus'), findsWidgets);
-    expect(find.text('Vérification manuelle'), findsOneWidget);
-    expect(find.text('Similarité : 0.9123'), findsOneWidget);
-    expect(find.text('Similarité : 0.8'), findsOneWidget);
-    expect(find.text('Visage inconnu #1'), findsOneWidget);
+    expect(find.text('Résultat · CS101'), findsOneWidget);
+    expect(find.text('Terminer'), findsOneWidget);
+    expect(find.text('Voir séance'), findsNothing);
+    expect(find.text('Absents (2)'), findsOneWidget);
+    expect(find.text('Présents (1)'), findsOneWidget);
+    expect(find.text('Alan Turing'), findsOneWidget);
+    expect(find.text('Grace Hopper'), findsOneWidget);
+    expect(find.text('Ada Lovelace'), findsOneWidget);
+
+    final alanY = tester.getTopLeft(find.text('Alan Turing')).dy;
+    final adaY = tester.getTopLeft(find.text('Ada Lovelace')).dy;
+    expect(alanY, lessThan(adaY));
+
+    await tester.tap(find.text('Présent').first);
+    expect(corrected, [2]);
   });
 }

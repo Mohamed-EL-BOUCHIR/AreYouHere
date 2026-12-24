@@ -20,9 +20,8 @@ String attendanceStatusLabel(AttendanceStatus status) {
     case AttendanceStatus.present:
       return 'Présent';
     case AttendanceStatus.absent:
-      return 'Absent';
     case AttendanceStatus.late:
-      return 'Retard';
+      return 'Absent';
   }
 }
 
@@ -55,9 +54,8 @@ Color attendanceStatusColor(AttendanceStatus status) {
     case AttendanceStatus.present:
       return const Color(0xFF2E7D32);
     case AttendanceStatus.absent:
-      return const Color(0xFFC62828);
     case AttendanceStatus.late:
-      return const Color(0xFFEF6C00);
+      return const Color(0xFFC62828);
   }
 }
 

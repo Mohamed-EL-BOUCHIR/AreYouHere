@@ -71,8 +71,12 @@ class JustificationService {
     int id, {
     required JustificationStatus status,
     String? response,
+    bool? markPresent,
   }) async {
-    final payload = <String, dynamic>{'status': status.apiValue};
+    final payload = <String, dynamic>{
+      'status': status.apiValue,
+      'mark_present': markPresent ?? (status == JustificationStatus.approved),
+    };
     if (response != null && response.trim().isNotEmpty) {
       payload['response'] = response.trim();
     }

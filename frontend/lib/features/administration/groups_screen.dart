@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/validators.dart';
 import '../../models/profile.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/admin_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
@@ -16,7 +17,7 @@ class GroupsScreen extends StatefulWidget {
   State<GroupsScreen> createState() => _GroupsScreenState();
 }
 
-class _GroupsScreenState extends State<GroupsScreen> {
+class _GroupsScreenState extends State<GroupsScreen> with AutoRefreshMixin {
   late Future<List<AcademicGroup>> _future;
 
   @override
@@ -24,6 +25,9 @@ class _GroupsScreenState extends State<GroupsScreen> {
     super.initState();
     _future = context.read<AdminService>().listGroups();
   }
+
+  @override
+  void onDataSync() => _reload();
 
   void _reload() {
     setState(() => _future = context.read<AdminService>().listGroups());
@@ -41,7 +45,9 @@ class _GroupsScreenState extends State<GroupsScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text(group == null ? 'Nouveau groupe' : 'Modifier le groupe'),
+          title: Text(
+            group == null ? 'Nouvelle filière' : 'Modifier la filière',
+          ),
           content: Form(
             key: formKey,
             child: Column(
@@ -49,7 +55,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
               children: [
                 TextFormField(
                   controller: nameController,
-                  decoration: const InputDecoration(labelText: 'Nom du groupe'),
+                  decoration:
+                      const InputDecoration(labelText: 'Nom de la filière'),
                   validator: (value) =>
                       Validators.minLength(value, 2, field: 'Le nom'),
                 ),
@@ -77,7 +84,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: saving ? null : () => Navigator.of(dialogContext).pop(false),
+              onPressed:
+                  saving ? null : () => Navigator.of(dialogContext).pop(false),
               child: const Text('Annuler'),
             ),
             FilledButton(
@@ -135,16 +143,16 @@ class _GroupsScreenState extends State<GroupsScreen> {
   Future<void> _deleteGroup(AcademicGroup group) async {
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Supprimer le groupe',
+      title: 'Supprimer la filière',
       message:
-          'Supprimer le groupe « ${group.name} » ? Les étudiants associés seront détachés.',
+          'Supprimer la filière « ${group.name} » ? Les étudiants associés seront détachés.',
       confirmLabel: 'Supprimer',
     );
     if (!confirmed || !mounted) return;
     try {
       await context.read<AdminService>().deleteGroup(group.id);
       if (mounted) {
-        showAppMessage(context, 'Groupe supprimé.');
+        showAppMessage(context, 'Filière supprimée.');
         _reload();
       }
     } catch (error) {
@@ -162,7 +170,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Groupes académiques',
+                  'Filières',
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
@@ -172,7 +180,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
               FilledButton.icon(
                 onPressed: () => _showGroupDialog(),
                 icon: const Icon(Icons.add),
-                label: const Text('Groupe'),
+                label: const Text('Filière'),
               ),
             ],
           ),
@@ -186,7 +194,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             child: AsyncView<List<AcademicGroup>>(
               future: _future,
               onRetry: _reload,
-              loadingLabel: 'Chargement des groupes…',
+              loadingLabel: 'Chargement des filières…',
               builder: (context, groups) {
                 if (groups.isEmpty) {
                   return ListView(
@@ -195,15 +203,16 @@ class _GroupsScreenState extends State<GroupsScreen> {
                         height: 360,
                         child: AppEmptyView(
                           icon: Icons.groups_outlined,
-                          title: 'Aucun groupe académique',
-                          subtitle: 'Créez un groupe pour y affecter des étudiants.',
+                          title: 'Aucune filière',
+                          subtitle:
+                              'Créez une filière pour y affecter des étudiants et des modules.',
                         ),
                       ),
                     ],
                   );
                 }
                 return ListView.builder(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
                   itemCount: groups.length,
                   itemBuilder: (context, index) {
                     final group = groups[index];

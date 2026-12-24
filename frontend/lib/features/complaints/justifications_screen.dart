@@ -8,6 +8,7 @@ import '../../core/utils/status_utils.dart';
 import '../../models/justification.dart';
 import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/justification_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
@@ -19,9 +20,11 @@ class JustificationsScreen extends StatefulWidget {
   State<JustificationsScreen> createState() => _JustificationsScreenState();
 }
 
-class _JustificationsScreenState extends State<JustificationsScreen> {
+class _JustificationsScreenState extends State<JustificationsScreen>
+    with AutoRefreshMixin {
   late Future<List<Justification>> _future;
   JustificationStatus? _statusFilter;
+  final Set<int> _reviewingIds = {};
 
   Role? get _role => context.read<AuthProvider>().user?.role;
 
@@ -30,6 +33,9 @@ class _JustificationsScreenState extends State<JustificationsScreen> {
     super.initState();
     _future = _load();
   }
+
+  @override
+  void onDataSync() => _refresh();
 
   Future<List<Justification>> _load() async {
     final role = _role;
@@ -55,6 +61,37 @@ class _JustificationsScreenState extends State<JustificationsScreen> {
 
   void _refresh() => setState(() => _future = _load());
 
+  Future<void> _quickReview(
+    Justification item,
+    JustificationStatus decision,
+  ) async {
+    if (_reviewingIds.contains(item.id)) return;
+    setState(() => _reviewingIds.add(item.id));
+    try {
+      final updated = await context.read<JustificationService>().review(
+            item.id,
+            status: decision,
+            response: decision == JustificationStatus.rejected
+                ? 'Réclamation rejetée.'
+                : null,
+            markPresent: decision == JustificationStatus.approved,
+          );
+      DataSyncProvider.instance.cacheJustification(updated);
+      if (!mounted) return;
+      showAppMessage(
+        context,
+        decision == JustificationStatus.approved
+            ? 'Réclamation approuvée : étudiant marqué présent.'
+            : 'Réclamation rejetée.',
+      );
+      _refresh();
+    } catch (error) {
+      if (mounted) showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _reviewingIds.remove(item.id));
+    }
+  }
+
   String get _basePath {
     switch (_role) {
       case Role.professor:
@@ -69,7 +106,7 @@ class _JustificationsScreenState extends State<JustificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final role = context.read<AuthProvider>().user?.role;
+    final role = context.watch<AuthProvider>().user?.role;
     return Column(
       children: [
         Padding(
@@ -82,6 +119,7 @@ class _JustificationsScreenState extends State<JustificationsScreen> {
                   Expanded(
                     child: Wrap(
                       spacing: 8,
+                      runSpacing: 6,
                       children: [
                         ChoiceChip(
                           label: const Text('Toutes'),
@@ -93,30 +131,36 @@ class _JustificationsScreenState extends State<JustificationsScreen> {
                         ),
                         ChoiceChip(
                           label: const Text('En attente'),
-                          selected: _statusFilter == JustificationStatus.pending,
+                          selected:
+                              _statusFilter == JustificationStatus.pending,
                           onSelected: (_) {
                             setState(
-                              () => _statusFilter = JustificationStatus.pending,
+                              () =>
+                                  _statusFilter = JustificationStatus.pending,
                             );
                             _refresh();
                           },
                         ),
                         ChoiceChip(
                           label: const Text('Approuvées'),
-                          selected: _statusFilter == JustificationStatus.approved,
+                          selected:
+                              _statusFilter == JustificationStatus.approved,
                           onSelected: (_) {
                             setState(
-                              () => _statusFilter = JustificationStatus.approved,
+                              () =>
+                                  _statusFilter = JustificationStatus.approved,
                             );
                             _refresh();
                           },
                         ),
                         ChoiceChip(
                           label: const Text('Rejetées'),
-                          selected: _statusFilter == JustificationStatus.rejected,
+                          selected:
+                              _statusFilter == JustificationStatus.rejected,
                           onSelected: (_) {
                             setState(
-                              () => _statusFilter = JustificationStatus.rejected,
+                              () =>
+                                  _statusFilter = JustificationStatus.rejected,
                             );
                             _refresh();
                           },
@@ -127,10 +171,8 @@ class _JustificationsScreenState extends State<JustificationsScreen> {
                   if (role == Role.student)
                     FilledButton.icon(
                       onPressed: () async {
-                        final changed = await context.push<bool>(
-                          '/student/complaints/new',
-                        );
-                        if (changed == true) _refresh();
+                        await context.push<bool>('/student/complaints/new');
+                        if (mounted) _refresh();
                       },
                       icon: const Icon(Icons.add),
                       label: const Text('Réclamer'),
@@ -147,7 +189,20 @@ class _JustificationsScreenState extends State<JustificationsScreen> {
               future: _future,
               onRetry: _refresh,
               loadingLabel: 'Chargement des réclamations…',
-              builder: (context, items) {
+              builder: (context, rawItems) {
+                final items = rawItems
+                    .map(
+                      (raw) =>
+                          DataSyncProvider.instance
+                              .cachedJustification(raw.id) ??
+                          raw,
+                    )
+                    .where(
+                      (it) =>
+                          _statusFilter == null || it.status == _statusFilter,
+                    )
+                    .toList();
+
                 if (items.isEmpty) {
                   return ListView(
                     children: const [
@@ -162,63 +217,146 @@ class _JustificationsScreenState extends State<JustificationsScreen> {
                   );
                 }
                 return ListView.builder(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
                   itemCount: items.length,
                   itemBuilder: (context, index) {
                     final item = items[index];
+                    final canQuickReview = role == Role.professor &&
+                        item.status == JustificationStatus.pending;
+                    final busy = _reviewingIds.contains(item.id);
                     return Card(
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.description_outlined,
-                          color: justificationStatusColor(item.status),
-                        ),
-                        title: Text(
-                          '${item.attendanceRecord.courseCode} • '
-                          '${Formatters.date(item.attendanceRecord.sessionDate)}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (role != Role.student) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                '${item.studentName} (${item.studentNumber})',
-                                style: const TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                            ],
-                            const SizedBox(height: 2),
-                            Text(
-                              item.description,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              children: [
-                                StatusBadge(
-                                  label: justificationStatusLabel(item.status),
-                                  color: justificationStatusColor(item.status),
-                                ),
-                                if (item.documentAvailable)
-                                  const StatusBadge(
-                                    label: 'Document',
-                                    color: Color(0xFF00695C),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        isThreeLine: true,
-                        trailing: const Icon(Icons.chevron_right),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
                         onTap: () async {
-                          final changed = await context.push<bool>(
-                            '$_basePath/${item.id}',
-                          );
-                          if (changed == true) _refresh();
+                          await context.push<bool>('$_basePath/${item.id}');
+                          if (mounted) _refresh();
                         },
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.description_outlined,
+                                    color: justificationStatusColor(item.status),
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${item.attendanceRecord.courseCode} · '
+                                      '${Formatters.date(item.attendanceRecord.sessionDate)}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  StatusBadge(
+                                    label: justificationStatusLabel(item.status),
+                                    color:
+                                        justificationStatusColor(item.status),
+                                  ),
+                                ],
+                              ),
+                              if (role != Role.student) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  '${item.studentName} (${item.studentNumber})',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 4),
+                              Text(
+                                item.description,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (item.documentAvailable ||
+                                  item.attendanceRecord.sessionHasVideo) ...[
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    if (item.documentAvailable)
+                                      const StatusBadge(
+                                        label: 'Document joint',
+                                        color: Color(0xFF00695C),
+                                      ),
+                                    if (item.attendanceRecord.sessionHasVideo &&
+                                        role == Role.professor)
+                                      const StatusBadge(
+                                        label: 'Vidéo séance',
+                                        color: Color(0xFF1565C0),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              if (canQuickReview) ...[
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: FilledButton.tonalIcon(
+                                        onPressed: busy
+                                            ? null
+                                            : () => _quickReview(
+                                                  item,
+                                                  JustificationStatus.approved,
+                                                ),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: const Color(
+                                            0xFF2E7D32,
+                                          ).withValues(alpha: 0.14),
+                                          foregroundColor: const Color(
+                                            0xFF2E7D32,
+                                          ),
+                                        ),
+                                        icon: const Icon(Icons.check, size: 18),
+                                        label: const Text(
+                                          'Approuver',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: FilledButton.tonalIcon(
+                                        onPressed: busy
+                                            ? null
+                                            : () => _quickReview(
+                                                  item,
+                                                  JustificationStatus.rejected,
+                                                ),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: const Color(
+                                            0xFFC62828,
+                                          ).withValues(alpha: 0.14),
+                                          foregroundColor: const Color(
+                                            0xFFC62828,
+                                          ),
+                                        ),
+                                        icon: const Icon(Icons.close, size: 18),
+                                        label: const Text(
+                                          'Rejeter',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     );
                   },

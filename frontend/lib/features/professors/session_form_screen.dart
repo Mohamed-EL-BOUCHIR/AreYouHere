@@ -126,7 +126,7 @@ class _SessionFormScreenState extends State<SessionFormScreen> {
             );
           }
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
             child: Form(
               key: _formKey,
               child: Column(

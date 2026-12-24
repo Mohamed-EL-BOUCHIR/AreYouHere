@@ -7,6 +7,7 @@ import '../../core/utils/status_utils.dart';
 import '../../models/attendance.dart';
 import '../../models/justification.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/attendance_service.dart';
 import '../../services/justification_service.dart';
 import '../../widgets/async_view.dart';
@@ -31,8 +32,12 @@ class StudentHomeScreen extends StatefulWidget {
   State<StudentHomeScreen> createState() => _StudentHomeScreenState();
 }
 
-class _StudentHomeScreenState extends State<StudentHomeScreen> {
+class _StudentHomeScreenState extends State<StudentHomeScreen>
+    with AutoRefreshMixin {
   late Future<_StudentHomeData> _future;
+
+  @override
+  void onDataSync() => _refresh();
 
   @override
   void initState() {
@@ -72,7 +77,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         builder: (context, data) {
           final overall = data.report.overall;
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
             children: [
               AppCard(
                 child: Row(
@@ -120,7 +125,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                           value: Formatters.percent(overall.attendanceRate),
                           icon: Icons.check_circle_outline,
                           color: const Color(0xFF2E7D32),
-                          subtitle: '${overall.present + overall.late} présence(s)',
+                          subtitle: '${overall.present} présence(s)',
                         ),
                       ),
                       SizedBox(
@@ -130,7 +135,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                           value: '${overall.absent}',
                           icon: Icons.cancel_outlined,
                           color: const Color(0xFFC62828),
-                          subtitle: '${overall.late} retard(s)',
                         ),
                       ),
                       SizedBox(
@@ -156,7 +160,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 },
               ),
               if (data.report.perCourse.isNotEmpty) ...[
-                const SectionHeader(title: 'Présence par cours'),
+                const SectionHeader(title: 'Présence par module'),
                 ...data.report.perCourse.map(
                   (course) => AppCard(
                     padding: const EdgeInsets.all(14),

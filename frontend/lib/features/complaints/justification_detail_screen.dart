@@ -3,12 +3,17 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/files/document_files.dart';
+import '../../core/files/video_controller.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/status_utils.dart';
 import '../../models/justification.dart';
 import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/data_sync_provider.dart';
+import '../../services/attendance_service.dart';
 import '../../services/justification_service.dart';
+import '../../widgets/app_video_player.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
 
@@ -22,13 +27,16 @@ class JustificationDetailScreen extends StatefulWidget {
       _JustificationDetailScreenState();
 }
 
-class _JustificationDetailScreenState extends State<JustificationDetailScreen> {
+class _JustificationDetailScreenState extends State<JustificationDetailScreen>
+    with AutoRefreshMixin {
   late Future<Justification> _future;
-  bool _reviewing = false;
+  Justification? _overrideItem;
+  JustificationStatus? _submittingStatus;
   bool _openingDocument = false;
-  JustificationStatus _decision = JustificationStatus.approved;
   final _responseController = TextEditingController();
-  String? _reviewError;
+
+  @override
+  void onDataSync() => _refresh();
 
 
   @override
@@ -43,8 +51,14 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen> {
     super.dispose();
   }
 
-  Future<Justification> _load() =>
-      context.read<JustificationService>().get(widget.justificationId);
+  Future<Justification> _load() async {
+    final loaded =
+        await context.read<JustificationService>().get(widget.justificationId);
+    if (mounted && _overrideItem != null) {
+      setState(() => _overrideItem = loaded);
+    }
+    return loaded;
+  }
 
   void _refresh() => setState(() => _future = _load());
 
@@ -88,41 +102,45 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen> {
     }
   }
 
-  Future<void> _review() async {
-    final response = _responseController.text.trim();
-    if (_decision == JustificationStatus.rejected && response.isEmpty) {
-      setState(() => _reviewError = 'Un motif de rejet est obligatoire.');
-      return;
-    }
-    setState(() {
-      _reviewing = true;
-      _reviewError = null;
-    });
+  Future<void> _submitDecision(JustificationStatus status) async {
+    if (_submittingStatus != null) return;
+    final typed = _responseController.text.trim();
+    final response = status == JustificationStatus.rejected && typed.isEmpty
+        ? 'Réclamation rejetée.'
+        : typed;
+    setState(() => _submittingStatus = status);
     try {
-      await context.read<JustificationService>().review(
+      final updated = await context.read<JustificationService>().review(
             widget.justificationId,
-            status: _decision,
+            status: status,
             response: response,
+            markPresent: status == JustificationStatus.approved,
           );
       if (!mounted) return;
+      _responseController.clear();
+      setState(() {
+        _overrideItem = updated;
+        _future = Future<Justification>.value(updated);
+        _submittingStatus = null;
+      });
+      DataSyncProvider.instance.cacheJustification(updated);
       showAppMessage(
         context,
-        _decision == JustificationStatus.approved
-            ? 'Réclamation approuvée.'
+        status == JustificationStatus.approved
+            ? 'Réclamation approuvée : étudiant marqué présent.'
             : 'Réclamation rejetée.',
       );
-      _responseController.clear();
-      _refresh();
     } catch (error) {
-      if (mounted) showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _reviewing = false);
+      if (mounted) {
+        setState(() => _submittingStatus = null);
+        showAppError(context, error);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final role = context.read<AuthProvider>().user?.role;
+    final role = context.watch<AuthProvider>().user?.role;
     return Scaffold(
       appBar: AppBar(title: const Text('Réclamation')),
       body: RefreshIndicator(
@@ -131,13 +149,16 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen> {
           future: _future,
           onRetry: _refresh,
           loadingLabel: 'Chargement de la réclamation…',
-          builder: (context, item) {
+          builder: (context, fetchedItem) {
+            final item = _overrideItem ??
+                DataSyncProvider.instance.cachedJustification(fetchedItem.id) ??
+                fetchedItem;
             final canCancel = role == Role.student &&
                 item.status == JustificationStatus.pending;
             final canReview = role == Role.professor &&
                 item.status == JustificationStatus.pending;
             return ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
               children: [
                 AppCard(
                   child: Column(
@@ -229,6 +250,13 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen> {
                     ],
                   ),
                 ),
+                if (role == Role.professor) ...[
+                  const SizedBox(height: 12),
+                  _SessionVideoSection(
+                    sessionId: item.attendanceRecord.sessionId,
+                    hasVideo: item.attendanceRecord.sessionHasVideo,
+                  ),
+                ],
                 if (item.response != null && item.response!.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   AppCard(
@@ -249,62 +277,112 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen> {
                     label: const Text('Annuler la réclamation'),
                   ),
                 ],
+                if (role == Role.admin) ...[
+                  const SizedBox(height: 12),
+                  AppCard(
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.visibility_outlined,
+                          size: 20,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Consultation uniquement. Seul le professeur du module peut approuver ou rejeter une réclamation.',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (canReview) ...[
                   const SizedBox(height: 12),
                   AppCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SectionHeader(title: 'Examiner la réclamation'),
-                        const SizedBox(height: 8),
-                        SegmentedButton<JustificationStatus>(
-                          segments: const [
-                            ButtonSegment(
-                              value: JustificationStatus.approved,
-                              label: Text('Approuver'),
-                              icon: Icon(Icons.check),
-                            ),
-                            ButtonSegment(
-                              value: JustificationStatus.rejected,
-                              label: Text('Rejeter'),
-                              icon: Icon(Icons.close),
-                            ),
-                          ],
-                          selected: {_decision},
-                          onSelectionChanged: (selection) =>
-                              setState(() => _decision = selection.first),
-                        ),
-                        const SizedBox(height: 12),
+                        const SectionHeader(title: 'Décision'),
                         TextField(
                           controller: _responseController,
-                          maxLines: 3,
-                          maxLength: 5000,
-                          decoration: InputDecoration(
-                            labelText: _decision == JustificationStatus.rejected
-                                ? 'Motif du rejet (obligatoire)'
-                                : 'Réponse (optionnelle)',
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                            labelText: 'Commentaire (optionnel)',
                           ),
                         ),
-                        if (_reviewError != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Text(
-                              _reviewError!,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _submittingStatus != null
+                                    ? null
+                                    : () => _submitDecision(
+                                          JustificationStatus.approved,
+                                        ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF2E7D32),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                ),
+                                icon: _submittingStatus ==
+                                        JustificationStatus.approved
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(Icons.check),
+                                label: const Text(
+                                  'Approuver',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
                               ),
                             ),
-                          ),
-                        const SizedBox(height: 4),
-                        FilledButton(
-                          onPressed: _reviewing ? null : _review,
-                          child: _reviewing
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Text('Valider la décision'),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _submittingStatus != null
+                                    ? null
+                                    : () => _submitDecision(
+                                          JustificationStatus.rejected,
+                                        ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFFC62828),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                ),
+                                icon: _submittingStatus ==
+                                        JustificationStatus.rejected
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(Icons.close),
+                                label: const Text(
+                                  'Rejeter',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -314,6 +392,148 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen> {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+class _SessionVideoSection extends StatefulWidget {
+  final int sessionId;
+  final bool hasVideo;
+
+  const _SessionVideoSection({
+    required this.sessionId,
+    required this.hasVideo,
+  });
+
+  @override
+  State<_SessionVideoSection> createState() => _SessionVideoSectionState();
+}
+
+class _SessionVideoSectionState extends State<_SessionVideoSection> {
+  String? _videoSource;
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.hasVideo) {
+      _loadVideo();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _SessionVideoSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sessionId != widget.sessionId ||
+        oldWidget.hasVideo != widget.hasVideo) {
+      releaseVideoSource(_videoSource);
+      _videoSource = null;
+      _error = null;
+      if (widget.hasVideo) {
+        _loadVideo();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    releaseVideoSource(_videoSource);
+    super.dispose();
+  }
+
+  Future<void> _loadVideo() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final bytes = await context
+          .read<AttendanceService>()
+          .downloadSessionVideo(widget.sessionId);
+      final source = await prepareVideoSourceFromBytes(
+        bytes,
+        cacheKey: 'session_${widget.sessionId}',
+      );
+      if (!mounted) {
+        releaseVideoSource(source);
+        return;
+      }
+      setState(() {
+        _videoSource = source;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e is ApiException ? e.message : 'Impossible de charger la vidéo.';
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(title: 'Vidéo de la séance'),
+          if (!widget.hasVideo)
+            Row(
+              children: [
+                Icon(
+                  Icons.videocam_off_outlined,
+                  size: 20,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Aucune vidéo enregistrée pour cette séance.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
+              ],
+            )
+          else if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _error!,
+                  style: TextStyle(color: scheme.error, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _loadVideo,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('Réessayer'),
+                ),
+              ],
+            )
+          else if (_videoSource != null)
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: AppVideoPlayer(
+                  key: ValueKey(_videoSource),
+                  createController: () =>
+                      createLocalVideoController(_videoSource!),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

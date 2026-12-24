@@ -209,7 +209,7 @@ class _NotificationsContentState extends State<NotificationsContent> {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
       itemCount: _items.length + (_page < _pages ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) {

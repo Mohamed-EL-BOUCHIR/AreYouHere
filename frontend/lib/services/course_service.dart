@@ -48,6 +48,7 @@ class CourseService {
     int credits = 0,
     bool isActive = true,
     int? professorId,
+    int? academicGroupId,
   }) async {
     final payload = <String, dynamic>{
       'code': code,
@@ -59,6 +60,7 @@ class CourseService {
       payload['description'] = description.trim();
     }
     if (professorId != null) payload['professor_id'] = professorId;
+    if (academicGroupId != null) payload['academic_group_id'] = academicGroupId;
     final data = await apiClient.post(ApiEndpoints.courses, data: payload)
         as Map<String, dynamic>;
     return Course.fromJson(data);
@@ -72,6 +74,8 @@ class CourseService {
     int? credits,
     bool? isActive,
     int? professorId,
+    int? academicGroupId,
+    bool updateAcademicGroup = false,
   }) async {
     final payload = <String, dynamic>{};
     if (code != null) payload['code'] = code;
@@ -80,6 +84,11 @@ class CourseService {
     if (credits != null) payload['credits'] = credits;
     if (isActive != null) payload['is_active'] = isActive;
     if (professorId != null) payload['professor_id'] = professorId;
+    if (updateAcademicGroup) {
+      payload['academic_group_id'] = academicGroupId;
+    } else if (academicGroupId != null) {
+      payload['academic_group_id'] = academicGroupId;
+    }
     final data = await apiClient.patch(ApiEndpoints.course(id), data: payload)
         as Map<String, dynamic>;
     return Course.fromJson(data);

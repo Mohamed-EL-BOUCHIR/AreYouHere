@@ -5,6 +5,7 @@ import 'app/app.dart';
 import 'core/network/api_client.dart';
 import 'core/storage/token_storage.dart';
 import 'providers/auth_provider.dart';
+import 'providers/data_sync_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/theme_provider.dart';
 import 'services/admin_service.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
   await themeProvider.load();
 
   final tokenStorage = TokenStorage();
+  final dataSyncProvider = DataSyncProvider.instance;
   final apiClient = ApiClient(tokenStorage: tokenStorage);
   final authService = AuthService(
     apiClient: apiClient,
@@ -42,6 +44,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: authProvider),
         ChangeNotifierProvider.value(value: themeProvider),
         ChangeNotifierProvider.value(value: notificationProvider),
+        ChangeNotifierProvider.value(value: dataSyncProvider),
         Provider.value(value: tokenStorage),
         Provider.value(value: apiClient),
         Provider.value(value: authService),

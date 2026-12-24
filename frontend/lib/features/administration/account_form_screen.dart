@@ -5,12 +5,14 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/files/video_files.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/utils/validators.dart';
 import '../../models/profile.dart';
 import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/admin_service.dart';
+import '../../shared/photo_crop_dialog.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
 
@@ -46,7 +48,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
   bool _isActive = true;
   int? _groupId;
   XFile? _photo;
-  Future<Uint8List>? _photoPreview;
+  Uint8List? _rawSourceBytes;
+  Uint8List? _photoBytes;
   String? _photoName;
   bool _removePhoto = false;
   bool _groupsLoaded = false;
@@ -127,17 +130,41 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
   }
 
   Future<void> _pickPhoto() async {
-    final picked = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-    if (picked == null) return;
-    setState(() {
-      _photo = picked;
-      _photoPreview = picked.readAsBytes();
-      _photoName = picked.name;
-      _removePhoto = false;
-    });
+    try {
+      final picked = await _imagePicker.pickImage(source: ImageSource.gallery);
+      if (picked == null || !mounted) return;
+      final rawBytes = await picked.readAsBytes();
+      if (!mounted) return;
+      final cropped = await showPhotoCropDialog(context, rawBytes);
+      if (cropped == null || !mounted) return;
+      setState(() {
+        _rawSourceBytes = rawBytes;
+        _photo = cropped.file;
+        _photoBytes = cropped.bytes;
+        _photoName =
+            '${picked.name} · compressée (${formatFileSize(cropped.bytes.length)})';
+        _removePhoto = false;
+      });
+    } catch (error) {
+      if (mounted) showAppError(context, error);
+    }
+  }
+
+  Future<void> _recropPhoto() async {
+    final source = _rawSourceBytes;
+    if (source == null) return;
+    try {
+      final cropped = await showPhotoCropDialog(context, source);
+      if (cropped == null || !mounted) return;
+      setState(() {
+        _photo = cropped.file;
+        _photoBytes = cropped.bytes;
+        _photoName =
+            'Photo recadrée · compressée (${formatFileSize(cropped.bytes.length)})';
+      });
+    } catch (error) {
+      if (mounted) showAppError(context, error);
+    }
   }
 
   Future<void> _save() async {
@@ -203,33 +230,6 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
     }
   }
 
-  Future<void> _toggleActive() async {
-    final user = _user;
-    if (user == null) return;
-    final action = _isActive ? 'Désactiver' : 'Activer';
-    final confirmed = await showConfirmDialog(
-      context,
-      title: '$action le compte',
-      message: '$action le compte de ${user.fullName} ?',
-      confirmLabel: action,
-    );
-    if (!confirmed || !mounted) return;
-    try {
-      final service = context.read<AdminService>();
-      final updated = _isActive
-          ? await service.deactivateUser(user.id)
-          : await service.activateUser(user.id);
-      if (!mounted) return;
-      setState(() {
-        _user = updated;
-        _isActive = updated.isActive;
-      });
-      showAppMessage(context, _isActive ? 'Compte activé.' : 'Compte désactivé.');
-    } catch (error) {
-      if (mounted) showAppError(context, error);
-    }
-  }
-
   Future<void> _delete() async {
     final user = _user;
     if (user == null) return;
@@ -266,7 +266,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                   _initialize();
                 })
               : SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
                   child: Form(
                     key: _formKey,
                     child: Column(
@@ -358,7 +358,11 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('Compte actif'),
                                 value: _isActive,
-                                onChanged: (value) => setState(() => _isActive = value),
+                                onChanged: (_user != null &&
+                                        _user!.id ==
+                                            context.read<AuthProvider>().user?.id)
+                                    ? null
+                                    : (value) => setState(() => _isActive = value),
                               ),
                             ],
                           ),
@@ -386,12 +390,12 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                                       : null,
                                   isExpanded: true,
                                   decoration: const InputDecoration(
-                                    labelText: 'Groupe académique (optionnel)',
+                                    labelText: 'Filière',
                                   ),
                                   items: [
                                     const DropdownMenuItem<int?>(
                                       value: null,
-                                      child: Text('Aucun groupe'),
+                                      child: Text('Aucune filière'),
                                     ),
                                     ..._groups.map(
                                       (group) => DropdownMenuItem<int?>(
@@ -466,66 +470,73 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                                     ),
                                   ),
                                 ],
-                                if (_photo != null && _photoPreview != null)
+                                if (_photo != null && _photoBytes != null)
                                   Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: FutureBuilder<Uint8List>(
-                                      future: _photoPreview,
-                                      builder: (context, snapshot) {
-                                        final bytes = snapshot.data;
-                                        if (bytes == null || bytes.isEmpty) {
-                                          return const SizedBox.shrink();
-                                        }
-                                        return Row(
-                                          children: [
-                                            CircleAvatar(
-                                              radius: 28,
-                                              backgroundImage: MemoryImage(bytes),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            const Expanded(
-                                              child: Text('Nouvelle photo sélectionnée.'),
-                                            ),
-                                          ],
-                                        );
-                                      },
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: Row(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 30,
+                                          backgroundImage:
+                                              MemoryImage(_photoBytes!),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            _photoName ??
+                                                'Nouvelle photo recadrée.',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     OutlinedButton.icon(
                                       onPressed: _saving ? null : _pickPhoto,
-                                      icon: const Icon(Icons.photo_library_outlined),
+                                      icon: const Icon(
+                                        Icons.photo_library_outlined,
+                                      ),
                                       label: Text(
-                                        _photoName == null
+                                        _photo == null
                                             ? 'Choisir une image'
                                             : 'Changer l’image',
                                       ),
                                     ),
+                                    if (_rawSourceBytes != null)
+                                      TextButton.icon(
+                                        onPressed:
+                                            _saving ? null : _recropPhoto,
+                                        icon: const Icon(
+                                          Icons.crop_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Recadrer'),
+                                      ),
                                     if (_photo != null)
                                       IconButton(
                                         tooltip: 'Retirer',
                                         onPressed: () => setState(() {
                                           _photo = null;
-                                          _photoPreview = null;
+                                          _rawSourceBytes = null;
+                                          _photoBytes = null;
                                           _photoName = null;
                                         }),
                                         icon: const Icon(Icons.close),
                                       ),
                                   ],
                                 ),
-                                if (_photoName != null) ...[
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    _photoName!,
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                ],
                                 if (_role == Role.student)
                                   Padding(
                                     padding: const EdgeInsets.only(top: 6),
                                     child: Text(
-                                      'Obligatoire pour un étudiant (JPEG/PNG, 5 Mo max).',
+                                      'Obligatoire pour un étudiant. Recadrée et compressée automatiquement (max 5 Mo après compression).',
                                       style: Theme.of(context).textTheme.labelSmall,
                                     ),
                                   ),
@@ -540,7 +551,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                                       _removePhoto = value;
                                       if (value) {
                                         _photo = null;
-                                        _photoPreview = null;
+                                        _rawSourceBytes = null;
+                                        _photoBytes = null;
                                         _photoName = null;
                                       }
                                     }),
@@ -560,33 +572,18 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                                 )
                               : Text(widget.isEdit ? 'Enregistrer' : 'Créer le compte'),
                         ),
-                        if (widget.isEdit) ...[
+                        if (widget.isEdit &&
+                            _user != null &&
+                            _user!.id != context.read<AuthProvider>().user?.id) ...[
                           const SizedBox(height: 12),
-                          OutlinedButton.icon(
-                            onPressed: _saving ||
-                                    (_user != null &&
-                                        _user!.id ==
-                                            context.read<AuthProvider>().user?.id)
-                                ? null
-                                : _toggleActive,
-                            icon: Icon(
-                              _isActive ? Icons.block : Icons.check_circle_outline,
-                            ),
-                            label: Text(
-                              _isActive ? 'Désactiver le compte' : 'Activer le compte',
+                          TextButton.icon(
+                            onPressed: _saving ? null : _delete,
+                            icon: const Icon(Icons.delete_outline),
+                            label: const Text('Supprimer le compte'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Theme.of(context).colorScheme.error,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          if (_user != null &&
-                              _user!.id != context.read<AuthProvider>().user?.id)
-                            TextButton.icon(
-                              onPressed: _saving ? null : _delete,
-                              icon: const Icon(Icons.delete_outline),
-                              label: const Text('Supprimer le compte'),
-                              style: TextButton.styleFrom(
-                                foregroundColor: Theme.of(context).colorScheme.error,
-                              ),
-                            ),
                         ],
                       ],
                     ),

@@ -10,6 +10,7 @@ class UserPickerDialog extends StatefulWidget {
   final Role role;
   final String title;
   final Set<int> excludedProfileIds;
+  final int? requiredGroupId;
   final String searchHint;
 
   const UserPickerDialog({
@@ -17,6 +18,7 @@ class UserPickerDialog extends StatefulWidget {
     required this.role,
     required this.title,
     this.excludedProfileIds = const {},
+    this.requiredGroupId,
     this.searchHint = 'Nom ou email…',
   });
 
@@ -71,8 +73,14 @@ class _UserPickerDialogState extends State<UserPickerDialog> {
           final profileId = widget.role == Role.student
               ? user.student?.id
               : user.professor?.id;
-          return profileId != null &&
-              !widget.excludedProfileIds.contains(profileId);
+          if (profileId == null ||
+              widget.excludedProfileIds.contains(profileId)) {
+            return false;
+          }
+          if (widget.role == Role.student && widget.requiredGroupId != null) {
+            return user.student?.academicGroup?.id == widget.requiredGroupId;
+          }
+          return true;
         }));
         _page = result.page;
         _pages = result.pages;

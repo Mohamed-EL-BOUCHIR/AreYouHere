@@ -7,20 +7,18 @@ import '../../models/course.dart';
 import '../../models/profile.dart';
 import '../../models/user.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/course_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
-import '../../widgets/user_picker_dialog.dart';
 
 class _CourseDetailBundle {
   final Course course;
   final List<StudentProfile> students;
-  final Set<int> enrolledStudentIds;
 
   const _CourseDetailBundle({
     required this.course,
     required this.students,
-    required this.enrolledStudentIds,
   });
 }
 
@@ -33,7 +31,8 @@ class CourseDetailScreen extends StatefulWidget {
   State<CourseDetailScreen> createState() => _CourseDetailScreenState();
 }
 
-class _CourseDetailScreenState extends State<CourseDetailScreen> {
+class _CourseDetailScreenState extends State<CourseDetailScreen>
+    with AutoRefreshMixin {
   late Future<_CourseDetailBundle> _future;
 
   Role? get _role => context.read<AuthProvider>().user?.role;
@@ -46,6 +45,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     _future = _load();
   }
 
+  @override
+  void onDataSync() => _refresh();
+
   Future<_CourseDetailBundle> _load() async {
     final role = _role;
     final service = context.read<CourseService>();
@@ -54,23 +56,14 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
       return _CourseDetailBundle(
         course: course,
         students: const [],
-        enrolledStudentIds: const {},
       );
     }
     final students = await fetchAllPages(
       (page) => service.courseStudents(widget.courseId, page: page, size: 100),
     );
-    var enrolledIds = students.map((s) => s.id).toSet();
-    if (role == Role.admin) {
-      final enrollments = await fetchAllPages(
-        (page) => service.courseEnrollments(widget.courseId, page: page, size: 100),
-      );
-      enrolledIds = enrollments.map((e) => e.studentId).toSet();
-    }
     return _CourseDetailBundle(
       course: course,
       students: students,
-      enrolledStudentIds: enrolledIds,
     );
   }
 
@@ -79,7 +72,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   Future<void> _delete() async {
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Supprimer le cours',
+      title: 'Supprimer le module',
       message: 'Cette action est irréversible. Continuer ?',
       confirmLabel: 'Supprimer',
     );
@@ -87,54 +80,8 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     try {
       await context.read<CourseService>().deleteCourse(widget.courseId);
       if (mounted) {
-        showAppMessage(context, 'Cours supprimé.');
+        showAppMessage(context, 'Module supprimé.');
         context.pop(true);
-      }
-    } catch (error) {
-      if (mounted) showAppError(context, error);
-    }
-  }
-
-  Future<void> _enrollStudent() async {
-    final bundle = await _future;
-    if (!mounted) return;
-    final student = await showDialog<AdminUser>(
-      context: context,
-      builder: (_) => UserPickerDialog(
-        role: Role.student,
-        title: 'Inscrire un étudiant',
-        excludedProfileIds: bundle.enrolledStudentIds,
-      ),
-    );
-    if (student == null || !mounted || student.student == null) return;
-    try {
-      await context
-          .read<CourseService>()
-          .addEnrollment(widget.courseId, student.student!.id);
-      if (mounted) {
-        showAppMessage(context, 'Étudiant inscrit au cours.');
-        _refresh();
-      }
-    } catch (error) {
-      if (mounted) showAppError(context, error);
-    }
-  }
-
-  Future<void> _removeEnrollment(StudentProfile student) async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Retirer l’étudiant',
-      message: 'Retirer ${student.user?.fullName ?? student.studentNumber} de ce cours ?',
-      confirmLabel: 'Retirer',
-    );
-    if (!confirmed || !mounted) return;
-    try {
-      await context
-          .read<CourseService>()
-          .removeEnrollment(widget.courseId, student.id);
-      if (mounted) {
-        showAppMessage(context, 'Inscription supprimée.');
-        _refresh();
       }
     } catch (error) {
       if (mounted) showAppError(context, error);
@@ -143,31 +90,30 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final prefix = _isAdmin ? '/admin' : (_isProfessor ? '/professor' : '/student');
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Détails du cours'),
+        title: const Text('Détails du module'),
         actions: [
-          if (_isProfessor || _isAdmin)
+          if (_isAdmin) ...[
             IconButton(
               tooltip: 'Modifier',
               onPressed: () async {
                 final current = await _future;
                 if (!context.mounted) return;
                 final changed = await context.push<bool>(
-                  '$prefix/courses/${widget.courseId}/edit',
+                  '/admin/courses/${widget.courseId}/edit',
                   extra: current.course,
                 );
-                if (changed == true) _refresh();
+                if (changed == true && mounted) _refresh();
               },
               icon: const Icon(Icons.edit_outlined),
             ),
-          if (_isAdmin)
             IconButton(
               tooltip: 'Supprimer',
               onPressed: _delete,
               icon: const Icon(Icons.delete_outline),
             ),
+          ],
         ],
       ),
       body: RefreshIndicator(
@@ -175,11 +121,16 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
         child: AsyncView<_CourseDetailBundle>(
           future: _future,
           onRetry: _refresh,
-          loadingLabel: 'Chargement du cours…',
+          loadingLabel: 'Chargement du module…',
           builder: (context, bundle) {
             final course = bundle.course;
+            final filiereLabel = course.academicGroupName ??
+                (bundle.students.isNotEmpty
+                    ? bundle.students.first.academicGroup?.name
+                    : null) ??
+                'Non assignée';
             return ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
               children: [
                 AppCard(
                   child: Column(
@@ -215,7 +166,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                         Text(course.description!),
                       ],
                       const Divider(height: 24),
-                      InfoRow(label: 'Crédits', value: '${course.credits}'),
+                      InfoRow(
+                        label: 'Filière',
+                        value: filiereLabel,
+                      ),
                       InfoRow(
                         label: 'Professeur',
                         value: course.professorName ?? 'Non assigné',
@@ -225,20 +179,13 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                 ),
                 if (_isProfessor || _isAdmin) ...[
                   SectionHeader(
-                    title: 'Étudiants inscrits (${bundle.students.length})',
-                    action: _isAdmin
-                        ? TextButton.icon(
-                            onPressed: _enrollStudent,
-                            icon: const Icon(Icons.person_add_alt),
-                            label: const Text('Inscrire'),
-                          )
-                        : null,
+                    title: 'Étudiants de la filière (${bundle.students.length})',
                   ),
                   if (bundle.students.isEmpty)
                     const AppCard(
                       child: AppEmptyView(
                         icon: Icons.group_off_outlined,
-                        title: 'Aucun étudiant inscrit',
+                        title: 'Aucun étudiant dans cette filière',
                       ),
                     )
                   else
@@ -265,13 +212,6 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                             '${student.studentNumber}'
                             '${student.academicGroup != null ? ' • ${student.academicGroup!.name}' : ''}',
                           ),
-                          trailing: _isAdmin
-                              ? IconButton(
-                                  tooltip: 'Retirer du cours',
-                                  onPressed: () => _removeEnrollment(student),
-                                  icon: const Icon(Icons.person_remove_outlined),
-                                )
-                              : null,
                         ),
                       ),
                     ),

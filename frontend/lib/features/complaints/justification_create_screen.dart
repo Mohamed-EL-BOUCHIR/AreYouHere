@@ -62,14 +62,11 @@ class _JustificationCreateScreenState extends State<JustificationCreateScreen> {
     final absences = await fetchAllPages(
       (page) => attendance.myAbsences(page: page, size: 100),
     );
-    final lates = await fetchAllPages(
-      (page) => attendance.myLates(page: page, size: 100),
-    );
     final existingItems = await fetchAllPages(
       (page) => justifications.listMine(page: page, size: 100),
     );
     final existing = existingItems.map((j) => j.attendanceRecordId).toSet();
-    final combined = [...absences, ...lates]
+    final combined = absences
         .where((record) => !existing.contains(record.id))
         .toList();
     combined.sort((a, b) => (b.sessionDate ?? DateTime(0))
@@ -93,7 +90,7 @@ class _JustificationCreateScreenState extends State<JustificationCreateScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedRecord == null) {
-      showAppError(context, const ApiException('Sélectionnez une absence ou un retard.'));
+      showAppError(context, const ApiException('Sélectionnez une absence.'));
       return;
     }
     setState(() => _submitting = true);
@@ -125,7 +122,7 @@ class _JustificationCreateScreenState extends State<JustificationCreateScreen> {
         loadingLabel: 'Chargement des absences…',
         builder: (context, records) {
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
             child: Form(
               key: _formKey,
               child: Column(
@@ -143,7 +140,7 @@ class _JustificationCreateScreenState extends State<JustificationCreateScreen> {
                             icon: Icons.check_circle_outline,
                             title: 'Aucune absence à réclamer',
                             subtitle:
-                                'Seules les absences ou retards sans réclamation peuvent être justifiés.',
+                                'Seules les absences sans réclamation peuvent être justifiées.',
                           )
                         else
                           DropdownButtonFormField<AttendanceRecord>(
@@ -168,7 +165,7 @@ class _JustificationCreateScreenState extends State<JustificationCreateScreen> {
                             onChanged: (value) =>
                                 setState(() => _selectedRecord = value),
                             validator: (value) => value == null
-                                ? 'Sélectionnez une absence ou un retard.'
+                                ? 'Sélectionnez une absence.'
                                 : null,
                           ),
                       ],

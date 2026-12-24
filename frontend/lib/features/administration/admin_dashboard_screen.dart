@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/utils/formatters.dart';
 import '../../models/dashboard_stats.dart';
+import '../../providers/data_sync_provider.dart';
 import '../../services/admin_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
@@ -15,8 +16,12 @@ class AdminDashboardScreen extends StatefulWidget {
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
 }
 
-class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+class _AdminDashboardScreenState extends State<AdminDashboardScreen>
+    with AutoRefreshMixin {
   late Future<DashboardStats> _future;
+
+  @override
+  void onDataSync() => _refresh();
 
   @override
   void initState() {
@@ -38,7 +43,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         loadingLabel: 'Chargement des statistiques…',
         builder: (context, stats) {
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
             children: [
               AppCard(
                 child: Column(
@@ -86,7 +91,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             SizedBox(
                               width: width,
                               child: StatCard(
-                                label: 'Cours',
+                                label: 'Modules',
                                 value: '${stats.totalCourses}',
                                 icon: Icons.menu_book_outlined,
                                 color: const Color(0xFF6A1B9A),
@@ -184,10 +189,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           label: 'Absents : ${stats.absent}',
                           color: const Color(0xFFC62828),
                         ),
-                        _LegendDot(
-                          label: 'Retards : ${stats.late}',
-                          color: const Color(0xFFEF6C00),
-                        ),
                       ],
                     ),
                   ],
@@ -211,12 +212,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         OutlinedButton.icon(
                           onPressed: () => context.go('/admin/courses'),
                           icon: const Icon(Icons.menu_book_outlined),
-                          label: const Text('Cours'),
+                          label: const Text('Modules'),
                         ),
                         OutlinedButton.icon(
                           onPressed: () => context.go('/admin/groups'),
                           icon: const Icon(Icons.groups_outlined),
-                          label: const Text('Groupes'),
+                          label: const Text('Filières'),
                         ),
                       ],
                     ),

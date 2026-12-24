@@ -77,6 +77,7 @@ class AttendanceRecord {
   final int courseId;
   final String courseCode;
   final String courseName;
+  final bool sessionHasVideo;
 
   const AttendanceRecord({
     required this.id,
@@ -94,6 +95,7 @@ class AttendanceRecord {
     required this.courseId,
     required this.courseCode,
     required this.courseName,
+    this.sessionHasVideo = false,
   });
 
   factory AttendanceRecord.fromJson(Map<String, dynamic> json) {
@@ -113,6 +115,7 @@ class AttendanceRecord {
       courseId: (json['course_id'] as num? ?? 0).toInt(),
       courseCode: json['course_code'] as String? ?? '',
       courseName: json['course_name'] as String? ?? '',
+      sessionHasVideo: json['session_has_video'] as bool? ?? false,
     );
   }
 

@@ -161,6 +161,33 @@ class AttendanceService:
             self.db.commit()
         return self.attendance.get_session(session.id, with_records=True)
 
+    def cancel_session(
+        self, professor: Professor, session_id: int
+    ) -> AttendanceSession:
+        session = self._session_for_professor(session_id, professor)
+        if session.status == SessionStatus.CLOSED:
+            raise BadRequestError("Closed sessions cannot be cancelled")
+        if session.status != SessionStatus.CANCELLED:
+            session.status = SessionStatus.CANCELLED
+            session.closed_at = datetime.now(timezone.utc)
+            self.db.commit()
+        return self.attendance.get_session(session.id, with_records=True)
+
+    def delete_session(self, professor: Professor, session_id: int) -> None:
+        session = self._session_for_professor(session_id, professor, with_records=True)
+        if session.status == SessionStatus.CLOSED:
+            raise BadRequestError("Closed sessions cannot be deleted")
+        video_path = session.video_path
+        self.db.delete(session)
+        self.db.commit()
+        if video_path:
+            from app.utils.file_storage import resolve_document
+
+            try:
+                resolve_document(video_path).unlink(missing_ok=True)
+            except Exception:
+                pass
+
     def mark_attendance(
         self, professor: Professor, session_id: int, payload: AttendanceMark
     ) -> AttendanceRecord:

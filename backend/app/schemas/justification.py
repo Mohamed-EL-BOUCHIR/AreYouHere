@@ -10,7 +10,7 @@ from app.schemas.common import ORMModel
 class JustificationCreate(ORMModel):
     attendance_record_id: int = Field(gt=0)
     description: str = Field(
-        min_length=10,
+        default="",
         max_length=5000,
         examples=["Medical appointment with a signed certificate."],
     )

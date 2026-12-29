@@ -51,7 +51,7 @@ def _page(
 )
 async def submit_justification(
     attendance_record_id: int = Form(...),
-    description: str = Form(...),
+    description: str = Form(default=""),
     file: UploadFile | None = File(default=None),
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),

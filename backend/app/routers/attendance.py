@@ -149,6 +149,32 @@ def close_session(
 
 
 @router.post(
+    "/sessions/{session_id}/cancel",
+    response_model=SessionDetail,
+    summary="Cancel an active or scheduled attendance session",
+)
+def cancel_session(
+    session_id: int,
+    professor: Professor = Depends(get_current_professor),
+    db: Session = Depends(get_db),
+) -> object:
+    return AttendanceService(db).cancel_session(professor, session_id)
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=204,
+    summary="Delete a non-closed attendance session",
+)
+def delete_session(
+    session_id: int,
+    professor: Professor = Depends(get_current_professor),
+    db: Session = Depends(get_db),
+) -> None:
+    AttendanceService(db).delete_session(professor, session_id)
+
+
+@router.post(
     "/sessions/{session_id}/records",
     response_model=AttendanceRecordRead,
     status_code=201,

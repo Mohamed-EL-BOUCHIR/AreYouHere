@@ -23,7 +23,7 @@ void main() {
       ),
     );
     expect(find.text('AreYouHere'), findsOneWidget);
-    expect(find.text('Connexion'), findsOneWidget);
+    expect(find.text('Connectez-vous à votre espace'), findsOneWidget);
     expect(find.text('Se connecter'), findsOneWidget);
   });
 }

@@ -127,6 +127,9 @@ class _AccountsScreenState extends State<AccountsScreen>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     return Column(
       children: [
         Padding(
@@ -176,7 +179,7 @@ class _AccountsScreenState extends State<AccountsScreen>
         Expanded(
           child: RefreshIndicator(
             onRefresh: () => _load(reset: true),
-            child: _buildBody(),
+            child: _buildBody(scheme, isDark),
           ),
         ),
       ],
@@ -197,7 +200,7 @@ class _AccountsScreenState extends State<AccountsScreen>
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(ColorScheme scheme, bool isDark) {
     if (_initialLoading) {
       return const AppLoading(label: 'Chargement des comptes…');
     }
@@ -228,7 +231,7 @@ class _AccountsScreenState extends State<AccountsScreen>
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 116),
       itemCount: _items.length + (_page < _pages ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) {
@@ -248,50 +251,133 @@ class _AccountsScreenState extends State<AccountsScreen>
         final identifier = user.student?.studentNumber ??
             user.professor?.employeeNumber ??
             '';
+        final activeBg = isDark
+            ? (user.isActive
+                ? const Color(0x2422C55E)
+                : const Color(0x24EF4444))
+            : (user.isActive
+                ? const Color(0xFFF0FDF4)
+                : const Color(0xFFFEF2F2));
+        final activeFg = isDark
+            ? (user.isActive
+                ? const Color(0xFF86EFAC)
+                : const Color(0xFFFCA5A5))
+            : (user.isActive
+                ? const Color(0xFF166534)
+                : const Color(0xFF991B1B));
+
         return Card(
-          child: ListTile(
-            leading: UserPhotoAvatar(
-              firstName: user.firstName,
-              lastName: user.lastName,
-              radius: 22,
-              color: roleColor(user.role),
-              photoLoader: () =>
-                  context.read<AdminService>().getUserPhoto(user.id),
-            ),
-            title: Text(
-              user.fullName,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 2),
-                Text(user.email),
-                if (identifier.isNotEmpty) Text(identifier),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    UserRoleBadge(role: user.role),
-                    StatusBadge(
-                      label: user.isActive ? 'Actif' : 'Inactif',
-                      color: user.isActive
-                          ? const Color(0xFF2E7D32)
-                          : const Color(0xFFC62828),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            isThreeLine: true,
-            trailing: const Icon(Icons.chevron_right),
+          key: ValueKey('acc_${user.id}_${isDark ? 'd' : 'l'}'),
+          margin: const EdgeInsets.only(bottom: 10),
+          clipBehavior: Clip.antiAlias,
+          color: scheme.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: scheme.outlineVariant),
+          ),
+          child: InkWell(
             onTap: () async {
               final changed = await context.push<bool>(
                 '/admin/accounts/${user.id}',
               );
               if (changed == true) _load(reset: true);
             },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  UserPhotoAvatar(
+                    firstName: user.firstName,
+                    lastName: user.lastName,
+                    radius: 21,
+                    color: isDark
+                        ? const Color(0xFF27272A)
+                        : const Color(0xFF0E1525),
+                    photoLoader: () =>
+                        context.read<AdminService>().getUserPhoto(user.id),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user.fullName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.15,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          identifier.isNotEmpty
+                              ? '${user.email} · $identifier'
+                              : user.email,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.2,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                roleLabel(user.role),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: activeBg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                user.isActive ? 'Actif' : 'Inactif',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: activeFg,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
           ),
         );
       },

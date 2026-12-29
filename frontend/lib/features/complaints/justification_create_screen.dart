@@ -8,7 +8,6 @@ import '../../core/network/api_exception.dart';
 import '../../core/network/page_utils.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/status_utils.dart';
-import '../../core/utils/validators.dart';
 import '../../models/attendance.dart';
 import '../../services/attendance_service.dart';
 import '../../services/justification_service.dart';
@@ -116,9 +115,9 @@ class _JustificationCreateScreenState extends State<JustificationCreateScreen> {
       appBar: AppBar(title: const Text('Nouvelle réclamation')),
       body: AsyncView<List<AttendanceRecord>>(
         future: _recordsFuture,
-        onRetry: () => setState(
-          () => _recordsFuture = _loadEligibleRecordsWithSelection(),
-        ),
+        onRetry: () => setState(() {
+          _recordsFuture = _loadEligibleRecordsWithSelection();
+        }),
         loadingLabel: 'Chargement des absences…',
         builder: (context, records) {
           return SingleChildScrollView(
@@ -176,7 +175,7 @@ class _JustificationCreateScreenState extends State<JustificationCreateScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SectionHeader(title: 'Motif de la réclamation'),
+                        const SectionHeader(title: 'Motif (optionnel)'),
                         TextFormField(
                           controller: _descriptionController,
                           minLines: 4,
@@ -184,10 +183,8 @@ class _JustificationCreateScreenState extends State<JustificationCreateScreen> {
                           maxLength: 5000,
                           decoration: const InputDecoration(
                             hintText:
-                                'Expliquez brièvement la raison de votre absence (10 caractères minimum)…',
+                                'Expliquez brièvement la raison de votre absence (optionnel)…',
                           ),
-                          validator: (value) =>
-                              Validators.minLength(value, 10, field: 'La description'),
                         ),
                         const SizedBox(height: 8),
                         Row(

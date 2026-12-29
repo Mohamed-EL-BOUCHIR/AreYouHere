@@ -40,11 +40,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
   }
 
   void _reload() {
-    setState(() => _future = _load());
+    setState(() {
+      _future = _load();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(title: const Text('Détail de la filière')),
       body: RefreshIndicator(
@@ -58,72 +62,163 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           loadingLabel: 'Chargement de la filière…',
           builder: (context, data) {
             return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
               children: [
-                AppCard(
+                Container(
+                  padding: const EdgeInsets.all(15),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.groups_outlined),
-                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               data.group.name,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800),
+                              style: TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainer,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${data.students.length} étudiant(s)',
+                              style: TextStyle(
+                                fontSize: 11.2,
+                                fontWeight: FontWeight.w500,
+                                color: scheme.onSurface,
+                              ),
                             ),
                           ),
                         ],
                       ),
                       if (data.group.description != null &&
                           data.group.description!.trim().isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(data.group.description!),
+                        const SizedBox(height: 6),
+                        Text(
+                          data.group.description!,
+                          style: TextStyle(
+                            fontSize: 13.2,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                       ],
-                      const SizedBox(height: 12),
-                      StatusBadge(
-                        label: '${data.students.length} étudiant(s)',
-                        color: const Color(0xFF1565C0),
-                      ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                const SectionHeader(title: 'Étudiants de la filière'),
+                const SizedBox(height: 22),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
+                  child: Text(
+                    'Étudiants de la filière',
+                    style: TextStyle(
+                      fontSize: 12.8,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
                 if (data.students.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
-                    child: AppEmptyView(
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: const AppEmptyView(
                       icon: Icons.people_outline,
                       title: 'Aucun étudiant dans cette filière',
                     ),
                   )
                 else
-                  ...data.students.map(
-                    (student) => Card(
-                      child: ListTile(
-                        leading: AppAvatar(
-                          firstName: student.user?.firstName ?? '',
-                          lastName: student.user?.lastName ?? '',
-                          radius: 20,
-                          color: const Color(0xFF1565C0),
-                        ),
-                        title: Text(
-                          student.user?.fullName ?? student.studentNumber,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(student.studentNumber),
-                            if (student.user?.email != null)
-                              Text(student.user!.email),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: scheme.outlineVariant),
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < data.students.length; i++) ...[
+                            () {
+                              final student = data.students[i];
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    AppAvatar(
+                                      firstName: student.user?.firstName ?? '',
+                                      lastName: student.user?.lastName ?? '',
+                                      radius: 19,
+                                      color: isDark
+                                          ? const Color(0xFF27272A)
+                                          : const Color(0xFF0E1525),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            student.user?.fullName ??
+                                                student.studentNumber,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              color: scheme.onSurface,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            student.user?.email != null
+                                                ? '${student.studentNumber} · ${student.user!.email}'
+                                                : student.studentNumber,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }(),
+                            if (i < data.students.length - 1)
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: scheme.outlineVariant,
+                              ),
                           ],
-                        ),
+                        ],
                       ),
                     ),
                   ),

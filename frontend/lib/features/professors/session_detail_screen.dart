@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/utils/formatters.dart';
@@ -21,6 +22,7 @@ class SessionDetailScreen extends StatefulWidget {
 class _SessionDetailScreenState extends State<SessionDetailScreen>
     with AutoRefreshMixin {
   late Future<AttendanceSession> _future;
+  bool _cancelling = false;
 
   @override
   void onDataSync() => _refresh();
@@ -34,7 +36,32 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
   Future<AttendanceSession> _load() =>
       context.read<AttendanceService>().getSession(widget.sessionId);
 
-  void _refresh() => setState(() => _future = _load());
+  void _refresh() => setState(() {
+        _future = _load();
+      });
+
+  Future<void> _deleteSession() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Annuler la séance',
+      message:
+          'Cette séance sera supprimée définitivement. Continuer ?',
+      confirmLabel: 'Supprimer',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _cancelling = true);
+    try {
+      await context.read<AttendanceService>().deleteSession(widget.sessionId);
+      if (!mounted) return;
+      showAppMessage(context, 'Séance supprimée.');
+      context.pop(true);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _cancelling = false);
+        showAppError(context, error);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +69,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
     return Scaffold(
       appBar: AppBar(title: const Text('Résultats de la séance')),
       body: RefreshIndicator(
-        onRefresh: () async => _refresh(),
+        onRefresh: () async {
+          _refresh();
+          await _future;
+        },
         child: AsyncView<AttendanceSession>(
           future: _future,
           onRetry: _refresh,
@@ -56,6 +86,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                 .toList();
 
             return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
               children: [
                 AppCard(
@@ -107,25 +138,170 @@ class _SessionDetailScreenState extends State<SessionDetailScreen>
                         ],
                       ),
                       const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.lock_outline,
-                            size: 15,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'Consultation uniquement. Une absence ne peut être rectifiée que via une réclamation.',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelSmall
-                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                      if (session.status == SessionStatus.active ||
+                          session.status == SessionStatus.scheduled ||
+                          session.status == SessionStatus.cancelled) ...[
+                        const Divider(height: 18),
+                        Builder(
+                          builder: (context) {
+                            final isDark = Theme.of(context).brightness ==
+                                Brightness.dark;
+                            final cancelColor = isDark
+                                ? const Color(0xFFF87171)
+                                : const Color(0xFFB91C1C);
+                            final hasSavedVideo = session.hasVideo;
+                            final isCancelled =
+                                session.status == SessionStatus.cancelled;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (hasSavedVideo && !isCancelled) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                      vertical: 9,
+                                    ),
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    decoration: BoxDecoration(
+                                      color: scheme.surfaceContainer,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: scheme.outlineVariant,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(
+                                          Icons.videocam_outlined,
+                                          size: 16,
+                                          color: scheme.onSurface,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            'Analyse vidéo IA déjà effectuée. Vérifiez les résultats puis terminez la séance.',
+                                            style: TextStyle(
+                                              fontSize: 12.2,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                                if (!isCancelled) ...[
+                                  if (hasSavedVideo)
+                                    FilledButton.icon(
+                                      onPressed: _cancelling
+                                          ? null
+                                          : () async {
+                                              await context.push(
+                                                '/professor/sessions/${session.id}/rollcall',
+                                              );
+                                              if (mounted) _refresh();
+                                            },
+                                      icon: const Icon(
+                                        Icons.fact_check_outlined,
+                                        size: 17,
+                                      ),
+                                      label: const Text('Vérifier & terminer'),
+                                    )
+                                  else
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: _cancelling
+                                                ? null
+                                                : () async {
+                                                    await context.push(
+                                                      '/professor/sessions/${session.id}/rollcall',
+                                                    );
+                                                    if (mounted) _refresh();
+                                                  },
+                                            icon: const Icon(
+                                              Icons.checklist_outlined,
+                                              size: 17,
+                                            ),
+                                            label: const Text('Continuer'),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: _cancelling
+                                                ? null
+                                                : () async {
+                                                    await context.push(
+                                                      '/professor/ai?sessionId=${session.id}',
+                                                    );
+                                                    if (mounted) _refresh();
+                                                  },
+                                            icon: const Icon(
+                                              Icons.videocam_outlined,
+                                              size: 17,
+                                            ),
+                                            label: const Text('Vidéo (IA)'),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  const SizedBox(height: 8),
+                                ],
+                                OutlinedButton.icon(
+                                  onPressed:
+                                      _cancelling ? null : _deleteSession,
+                                  style: OutlinedButton.styleFrom(
+                                    backgroundColor: Colors.transparent,
+                                    foregroundColor: cancelColor,
+                                    side: BorderSide(color: cancelColor),
+                                  ),
+                                  icon: _cancelling
+                                      ? SizedBox(
+                                          width: 15,
+                                          height: 15,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: cancelColor,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.delete_outline,
+                                          size: 17,
+                                        ),
+                                  label: Text(
+                                    isCancelled
+                                        ? 'Supprimer la séance'
+                                        : 'Annuler la séance',
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ] else
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.lock_outline,
+                              size: 15,
+                              color: scheme.onSurfaceVariant,
                             ),
-                          ),
-                        ],
-                      ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Consultation uniquement. Une absence ne peut être rectifiée que via une réclamation.',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),

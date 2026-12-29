@@ -8,6 +8,7 @@ import '../features/administration/group_detail_screen.dart';
 import '../features/administration/groups_screen.dart';
 import '../features/ai/ai_analysis_screen.dart';
 import '../features/authentication/login_screen.dart';
+import '../features/authentication/onboarding_screen.dart';
 import '../features/authentication/splash_screen.dart';
 import '../features/complaints/justification_create_screen.dart';
 import '../features/complaints/justification_detail_screen.dart';
@@ -38,12 +39,13 @@ GoRouter createRouter(AuthProvider authProvider) {
       final location = state.matchedLocation;
       final isSplash = location == '/';
       final isLogin = location == '/login';
+      final isOnboarding = location == '/onboarding';
       final status = authProvider.status;
       if (status == AuthStatus.initial || status == AuthStatus.loading) {
         return isSplash ? null : '/';
       }
       if (!authProvider.isAuthenticated || authProvider.user == null) {
-        return isLogin ? null : '/login';
+        return (isLogin || isOnboarding) ? null : '/login';
       }
       final role = authProvider.user!.role;
       final home = _homeFor(role);
@@ -62,6 +64,10 @@ GoRouter createRouter(AuthProvider authProvider) {
         builder: (context, state) => const LoginScreen(),
       ),
       GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfileScreen(),
       ),
@@ -73,7 +79,7 @@ GoRouter createRouter(AuthProvider authProvider) {
         builder: (context, state, navigationShell) => RoleShell(
           navigationShell: navigationShell,
           floatingBottomBar: true,
-          titles: const ['Étudiant', 'Modules', 'Mes présences', 'Réclamations', 'Notifications'],
+          titles: const ['Étudiant', 'Modules', 'Mes présences', 'Réclamations'],
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
@@ -94,11 +100,6 @@ GoRouter createRouter(AuthProvider authProvider) {
               icon: Icon(Icons.assignment_outlined),
               selectedIcon: Icon(Icons.assignment),
               label: 'Réclamations',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.notifications_outlined),
-              selectedIcon: Icon(Icons.notifications),
-              label: 'Notifications',
             ),
           ],
         ),
@@ -159,37 +160,26 @@ GoRouter createRouter(AuthProvider authProvider) {
               ),
             ],
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/student/notifications',
-                builder: (context, state) =>
-                    const NotificationsScreen(standalone: false),
-              ),
-            ],
-          ),
         ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => RoleShell(
           navigationShell: navigationShell,
           floatingBottomBar: true,
-          floatingActionButton: FloatingActionButton.extended(
+          trailingAction: DockAddButton(
             onPressed: () => showQuickSessionSheet(context),
-            icon: const Icon(Icons.add),
-            label: const Text('Séance'),
           ),
           titles: const [
-            'Dashboard',
+            'Accueil',
             'Modules',
             'Séances',
             'Réclamations',
           ],
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined),
-              selectedIcon: Icon(Icons.dashboard),
-              label: 'Dashboard',
+              icon: Icon(Icons.grid_view_outlined),
+              selectedIcon: Icon(Icons.grid_view_rounded),
+              label: 'Accueil',
             ),
             NavigationDestination(
               icon: Icon(Icons.menu_book_outlined),

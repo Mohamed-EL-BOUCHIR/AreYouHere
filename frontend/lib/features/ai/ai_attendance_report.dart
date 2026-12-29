@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../models/ai_video.dart';
 import '../../models/attendance.dart';
-import '../../widgets/common_widgets.dart';
 
 typedef AttendanceCorrectionCallback = void Function({
   required int studentId,
@@ -41,26 +40,38 @@ class AiAttendanceReport extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final attendance = result.attendance;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     if (attendance == null) {
-      return AppCard(
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Analyse terminée',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 15.5,
+                color: scheme.onSurface,
+              ),
             ),
             const SizedBox(height: 6),
             Text(
               'Aucun résultat de présence retourné pour cette vidéo.',
-              style: Theme.of(context).textTheme.bodySmall,
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 14),
             FilledButton.icon(
               onPressed: finishing ? null : onFinish,
-              icon: const Icon(Icons.check),
+              icon: const Icon(Icons.check, size: 18),
               label: const Text('Terminer'),
             ),
           ],
@@ -117,11 +128,22 @@ class AiAttendanceReport extends StatelessWidget {
     }
 
     final busy = correcting || finishing;
+    final okFg = isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+    final okBg = isDark ? const Color(0x2422C55E) : const Color(0xFFF0FDF4);
+    final errFg = isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
+    final errBg = isDark ? const Color(0x24EF4444) : const Color(0xFFFEF2F2);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppCard(
+        // Compact summary card
+        Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -130,14 +152,31 @@ class AiAttendanceReport extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Résultat · ${attendance.courseCode}',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: scheme.onSurface,
+                      ),
                     ),
                   ),
-                  const StatusBadge(
-                    label: 'Vidéo sauvegardée',
-                    color: Color(0xFF2E7D32),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: okBg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'Vidéo sauvegardée',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: okFg,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -145,116 +184,147 @@ class AiAttendanceReport extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: _CountPill(
+                    child: _SummaryBox(
                       label: 'Absents',
-                      count: absents.length,
-                      color: const Color(0xFFC62828),
+                      value: '${absents.length}',
+                      color: errFg,
+                      borderColor: scheme.outlineVariant,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: _CountPill(
+                    child: _SummaryBox(
                       label: 'Présents',
-                      count: presents.length,
-                      color: const Color(0xFF2E7D32),
+                      value: '${presents.length}',
+                      color: okFg,
+                      borderColor: scheme.outlineVariant,
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              Text(
+                'Appuyez sur un étudiant pour inverser son statut avant de clôturer.',
+                style: TextStyle(
+                  fontSize: 12.2,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
 
-        // 1. ABSENTS FIRST
-        _SectionHeader(
-          title: 'Absents',
-          count: absents.length,
-          color: const Color(0xFFC62828),
+        // Grouped Absents
+        _SectionLabel(label: 'Absents (${absents.length})', color: errFg),
+        const SizedBox(height: 8),
+        _GroupedList(
+          scheme: scheme,
+          children: absents.isEmpty
+              ? [
+                  Padding(
+                    padding: const EdgeInsets.all(15),
+                    child: Text(
+                      'Tout le monde est présent.',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ]
+              : [
+                  for (final student in absents)
+                    _StudentToggleRow(
+                      student: student,
+                      isPresent: false,
+                      busy: busy,
+                      okFg: okFg,
+                      okBg: okBg,
+                      errFg: errFg,
+                      errBg: errBg,
+                      onToggle: () => onCorrect(
+                        studentId: student.studentId,
+                        studentName: student.studentName,
+                        recordId: recordIds[student.studentId] ??
+                            student.attendanceRecordId,
+                        currentStatus: AttendanceStatus.absent,
+                      ),
+                    ),
+                ],
         ),
-        const SizedBox(height: 6),
-        if (absents.isEmpty)
-          AppCard(
-            child: Row(
-              children: [
-                const Icon(Icons.check_circle, color: Color(0xFF2E7D32)),
-                const SizedBox(width: 10),
-                Text(
-                  'Tout le monde est présent.',
-                  style: TextStyle(color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ),
-          )
-        else
-          ...absents.map((student) {
-            final recordId =
-                recordIds[student.studentId] ?? student.attendanceRecordId;
-            return _QuickStudentTile(
-              student: student,
-              isPresent: false,
-              busy: busy,
-              onToggle: () => onCorrect(
-                studentId: student.studentId,
-                studentName: student.studentName,
-                recordId: recordId,
-                currentStatus: AttendanceStatus.absent,
-              ),
-            );
-          }),
-
-        const SizedBox(height: 18),
-
-        // 2. PRESENTS BELOW
-        _SectionHeader(
-          title: 'Présents',
-          count: presents.length,
-          color: const Color(0xFF2E7D32),
-        ),
-        const SizedBox(height: 6),
-        if (presents.isEmpty)
-          AppCard(
-            child: Text(
-              'Aucun étudiant détecté comme présent.',
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
-          )
-        else
-          ...presents.map((student) {
-            final recordId =
-                recordIds[student.studentId] ?? student.attendanceRecordId;
-            return _QuickStudentTile(
-              student: student,
-              isPresent: true,
-              busy: busy,
-              onToggle: () => onCorrect(
-                studentId: student.studentId,
-                studentName: student.studentName,
-                recordId: recordId,
-                currentStatus: AttendanceStatus.present,
-              ),
-            );
-          }),
 
         const SizedBox(height: 20),
-        FilledButton.icon(
-          onPressed: busy ? null : onFinish,
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 15),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+
+        // Grouped Presents
+        _SectionLabel(label: 'Présents (${presents.length})', color: okFg),
+        const SizedBox(height: 8),
+        _GroupedList(
+          scheme: scheme,
+          children: presents.isEmpty
+              ? [
+                  Padding(
+                    padding: const EdgeInsets.all(15),
+                    child: Text(
+                      'Aucun étudiant détecté comme présent.',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ]
+              : [
+                  for (final student in presents)
+                    _StudentToggleRow(
+                      student: student,
+                      isPresent: true,
+                      busy: busy,
+                      okFg: okFg,
+                      okBg: okBg,
+                      errFg: errFg,
+                      errBg: errBg,
+                      onToggle: () => onCorrect(
+                        studentId: student.studentId,
+                        studentName: student.studentName,
+                        recordId: recordIds[student.studentId] ??
+                            student.attendanceRecordId,
+                        currentStatus: AttendanceStatus.present,
+                      ),
+                    ),
+                ],
+        ),
+
+        const SizedBox(height: 22),
+        SizedBox(
+          height: 46,
+          child: FilledButton(
+            onPressed: busy ? null : onFinish,
+            style: FilledButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
-          ),
-          icon: finishing
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.check_circle_outline),
-          label: Text(
-            finishing ? 'Clôture…' : 'Terminer',
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            child: finishing
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: scheme.onPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text('Clôture…'),
+                    ],
+                  )
+                : const Text(
+                    'Terminer',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+                  ),
           ),
         ),
       ],
@@ -262,25 +332,28 @@ class AiAttendanceReport extends StatelessWidget {
   }
 }
 
-class _CountPill extends StatelessWidget {
+class _SummaryBox extends StatelessWidget {
   final String label;
-  final int count;
+  final String value;
   final Color color;
+  final Color borderColor;
 
-  const _CountPill({
+  const _SummaryBox({
     required this.label,
-    required this.count,
+    required this.value,
     required this.color,
+    required this.borderColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -288,17 +361,18 @@ class _CountPill extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
+              fontSize: 12.8,
+              fontWeight: FontWeight.w500,
+              color: scheme.onSurfaceVariant,
             ),
           ),
           Text(
-            '$count',
+            value,
             style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
               color: color,
-              fontWeight: FontWeight.w800,
-              fontSize: 18,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -307,34 +381,31 @@ class _CountPill extends StatelessWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final int count;
+class _SectionLabel extends StatelessWidget {
+  final String label;
   final Color color;
 
-  const _SectionHeader({
-    required this.title,
-    required this.count,
-    required this.color,
-  });
+  const _SectionLabel({required this.label, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(
         children: [
           Container(
-            width: 8,
-            height: 8,
+            width: 7,
+            height: 7,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 7),
           Text(
-            '$title ($count)',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+            label,
+            style: TextStyle(
+              fontSize: 12.8,
+              fontWeight: FontWeight.w600,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -342,80 +413,129 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _QuickStudentTile extends StatelessWidget {
+class _GroupedList extends StatelessWidget {
+  final ColorScheme scheme;
+  final List<Widget> children;
+
+  const _GroupedList({required this.scheme, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              children[i],
+              if (i < children.length - 1)
+                Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StudentToggleRow extends StatelessWidget {
   final AttendanceStudentResult student;
   final bool isPresent;
   final bool busy;
+  final Color okFg;
+  final Color okBg;
+  final Color errFg;
+  final Color errBg;
   final VoidCallback onToggle;
 
-  const _QuickStudentTile({
+  const _StudentToggleRow({
     required this.student,
     required this.isPresent,
     required this.busy,
+    required this.okFg,
+    required this.okBg,
+    required this.errFg,
+    required this.errBg,
     required this.onToggle,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final accent = isPresent
-        ? const Color(0xFF2E7D32)
-        : const Color(0xFFC62828);
-    final initials = student.studentName
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .take(2)
-        .map((p) => p[0].toUpperCase())
-        .join();
+    final targetColor = isPresent ? errFg : okFg;
+    final targetLabel = isPresent ? 'Marquer absent' : 'Présent';
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(16),
-        child: ListTile(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: scheme.outlineVariant.withValues(alpha: 0.45),
-            ),
-          ),
-          leading: CircleAvatar(
-            backgroundColor: accent.withValues(alpha: 0.14),
-            foregroundColor: accent,
-            child: Text(
-              initials.isEmpty ? '?' : initials,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-            ),
-          ),
-          title: Text(
-            student.studentName,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          trailing: TextButton.icon(
-            onPressed: busy ? null : onToggle,
-            style: TextButton.styleFrom(
-              foregroundColor: isPresent
-                  ? const Color(0xFFC62828)
-                  : const Color(0xFF2E7D32),
-              backgroundColor: (isPresent
-                      ? const Color(0xFFC62828)
-                      : const Color(0xFF2E7D32))
-                  .withValues(alpha: 0.10),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: busy ? null : onToggle,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      student.studentName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      student.studentNumber,
+                      style: TextStyle(
+                        fontSize: 11.8,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            icon: Icon(
-              isPresent ? Icons.close : Icons.check,
-              size: 16,
-            ),
-            label: Text(
-              isPresent ? 'Absent' : 'Présent',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-            ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: targetColor.withValues(alpha: 0.7)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.swap_horiz_rounded,
+                      size: 14,
+                      color: targetColor,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      targetLabel,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: targetColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -59,7 +59,9 @@ class _JustificationsScreenState extends State<JustificationsScreen>
     );
   }
 
-  void _refresh() => setState(() => _future = _load());
+  void _refresh() => setState(() {
+        _future = _load();
+      });
 
   Future<void> _quickReview(
     Justification item,
@@ -107,6 +109,9 @@ class _JustificationsScreenState extends State<JustificationsScreen>
   @override
   Widget build(BuildContext context) {
     final role = context.watch<AuthProvider>().user?.role;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     return Column(
       children: [
         Padding(
@@ -184,7 +189,10 @@ class _JustificationsScreenState extends State<JustificationsScreen>
         ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () async => _refresh(),
+            onRefresh: () async {
+              _refresh();
+              await _future;
+            },
             child: AsyncView<List<Justification>>(
               future: _future,
               onRetry: _refresh,
@@ -217,81 +225,169 @@ class _JustificationsScreenState extends State<JustificationsScreen>
                   );
                 }
                 return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 116),
                   itemCount: items.length,
                   itemBuilder: (context, index) {
                     final item = items[index];
                     final canQuickReview = role == Role.professor &&
                         item.status == JustificationStatus.pending;
                     final busy = _reviewingIds.contains(item.id);
+                    final isApproved =
+                        item.status == JustificationStatus.approved;
+                    final isPending =
+                        item.status == JustificationStatus.pending;
+                    final badgeBg = isApproved
+                        ? (isDark
+                            ? const Color(0x2422C55E)
+                            : const Color(0xFFF0FDF4))
+                        : isPending
+                            ? (isDark
+                                ? const Color(0x24F97316)
+                                : const Color(0xFFFFF7ED))
+                            : (isDark
+                                ? const Color(0x24EF4444)
+                                : const Color(0xFFFEF2F2));
+                    final badgeFg = isApproved
+                        ? (isDark
+                            ? const Color(0xFF86EFAC)
+                            : const Color(0xFF166534))
+                        : isPending
+                            ? (isDark
+                                ? const Color(0xFFFDBA74)
+                                : const Color(0xFF9A3412))
+                            : (isDark
+                                ? const Color(0xFFFCA5A5)
+                                : const Color(0xFF991B1B));
                     return Card(
+                      key: ValueKey('just_${item.id}_${isDark ? 'd' : 'l'}'),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      clipBehavior: Clip.antiAlias,
+                      color: scheme.surfaceContainerLow,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: scheme.outlineVariant),
+                      ),
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
                         onTap: () async {
                           await context.push<bool>('$_basePath/${item.id}');
                           if (mounted) _refresh();
                         },
                         child: Padding(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(15),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
-                                  Icon(
-                                    Icons.description_outlined,
-                                    color: justificationStatusColor(item.status),
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      '${item.attendanceRecord.courseCode} · '
-                                      '${Formatters.date(item.attendanceRecord.sessionDate)}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
+                                      role != Role.student
+                                          ? item.studentName
+                                          : '${item.attendanceRecord.courseCode} · ${Formatters.date(item.attendanceRecord.sessionDate)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: -0.15,
+                                        color: scheme.onSurface,
                                       ),
                                     ),
                                   ),
-                                  StatusBadge(
-                                    label: justificationStatusLabel(item.status),
-                                    color:
-                                        justificationStatusColor(item.status),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: badgeBg,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      justificationStatusLabel(item.status),
+                                      style: TextStyle(
+                                        fontSize: 11.2,
+                                        fontWeight: FontWeight.w500,
+                                        color: badgeFg,
+                                      ),
+                                    ),
                                   ),
                                 ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                role != Role.student
+                                    ? '${item.attendanceRecord.courseCode} · ${Formatters.date(item.attendanceRecord.sessionDate)} · ${item.studentNumber}'
+                                    : item.description,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.2,
+                                  color: scheme.onSurfaceVariant,
+                                ),
                               ),
                               if (role != Role.student) ...[
                                 const SizedBox(height: 6),
                                 Text(
-                                  '${item.studentName} (${item.studentNumber})',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                                  item.description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.2,
+                                    color: scheme.onSurface,
                                   ),
                                 ),
                               ],
-                              const SizedBox(height: 4),
-                              Text(
-                                item.description,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
                               if (item.documentAvailable ||
-                                  item.attendanceRecord.sessionHasVideo) ...[
-                                const SizedBox(height: 8),
+                                  (item.attendanceRecord.sessionHasVideo &&
+                                      role == Role.professor)) ...[
+                                const SizedBox(height: 9),
                                 Wrap(
-                                  spacing: 8,
+                                  spacing: 6,
                                   runSpacing: 4,
                                   children: [
                                     if (item.documentAvailable)
-                                      const StatusBadge(
-                                        label: 'Document joint',
-                                        color: Color(0xFF00695C),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: scheme.surfaceContainer,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          'Document joint',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
                                       ),
                                     if (item.attendanceRecord.sessionHasVideo &&
                                         role == Role.professor)
-                                      const StatusBadge(
-                                        label: 'Vidéo séance',
-                                        color: Color(0xFF1565C0),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: scheme.surfaceContainer,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          'Vidéo séance',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
                                       ),
                                   ],
                                 ),
@@ -301,52 +397,66 @@ class _JustificationsScreenState extends State<JustificationsScreen>
                                 Row(
                                   children: [
                                     Expanded(
-                                      child: FilledButton.tonalIcon(
-                                        onPressed: busy
-                                            ? null
-                                            : () => _quickReview(
-                                                  item,
-                                                  JustificationStatus.approved,
-                                                ),
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: const Color(
-                                            0xFF2E7D32,
-                                          ).withValues(alpha: 0.14),
-                                          foregroundColor: const Color(
-                                            0xFF2E7D32,
-                                          ),
-                                        ),
-                                        icon: const Icon(Icons.check, size: 18),
-                                        label: const Text(
-                                          'Approuver',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: FilledButton.tonalIcon(
+                                      child: OutlinedButton(
                                         onPressed: busy
                                             ? null
                                             : () => _quickReview(
                                                   item,
                                                   JustificationStatus.rejected,
                                                 ),
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: const Color(
-                                            0xFFC62828,
-                                          ).withValues(alpha: 0.14),
-                                          foregroundColor: const Color(
-                                            0xFFC62828,
+                                        style: OutlinedButton.styleFrom(
+                                          backgroundColor: Colors.transparent,
+                                          foregroundColor: isDark
+                                              ? const Color(0xFFF87171)
+                                              : const Color(0xFFB91C1C),
+                                          side: BorderSide(
+                                            color: isDark
+                                                ? const Color(0xFFF87171)
+                                                : const Color(0xFFB91C1C),
+                                          ),
+                                          minimumSize: const Size(0, 38),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
                                           ),
                                         ),
-                                        icon: const Icon(Icons.close, size: 18),
-                                        label: const Text(
+                                        child: const Text(
                                           'Rejeter',
                                           style: TextStyle(
-                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: busy
+                                            ? null
+                                            : () => _quickReview(
+                                                  item,
+                                                  JustificationStatus.approved,
+                                                ),
+                                        style: OutlinedButton.styleFrom(
+                                          backgroundColor: Colors.transparent,
+                                          foregroundColor: isDark
+                                              ? const Color(0xFF4ADE80)
+                                              : const Color(0xFF15803D),
+                                          side: BorderSide(
+                                            color: isDark
+                                                ? const Color(0xFF4ADE80)
+                                                : const Color(0xFF15803D),
+                                          ),
+                                          minimumSize: const Size(0, 38),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Approuver',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                       ),

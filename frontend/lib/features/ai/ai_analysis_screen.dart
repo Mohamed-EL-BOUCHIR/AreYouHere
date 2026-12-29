@@ -16,6 +16,7 @@ import '../../services/ai_service.dart';
 import '../../services/attendance_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/dashboard_candy.dart';
 import 'ai_attendance_report.dart';
 import 'live_camera_recorder.dart';
 
@@ -193,7 +194,48 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
       }
       await service.closeSession(id);
       if (!mounted) return;
-      showAppMessage(context, 'Séance terminée et clôturée.');
+      final attendance = _result?.attendance;
+      var presentCount = 0;
+      var absentCount = 0;
+      if (attendance != null) {
+        final seen = <int>{};
+        for (final s in attendance.present) {
+          seen.add(s.studentId);
+          final st = _statusOverrides[s.studentId] ??
+              s.attendanceStatus ??
+              AttendanceStatus.present;
+          if (st == AttendanceStatus.present) {
+            presentCount++;
+          } else {
+            absentCount++;
+          }
+        }
+        for (final s in attendance.absent) {
+          if (!seen.add(s.studentId)) continue;
+          final st = _statusOverrides[s.studentId] ??
+              s.attendanceStatus ??
+              AttendanceStatus.absent;
+          if (st == AttendanceStatus.present) {
+            presentCount++;
+          } else {
+            absentCount++;
+          }
+        }
+        for (final m in attendance.manualVerification) {
+          if (!seen.add(m.studentId)) continue;
+          final st = _statusOverrides[m.studentId] ?? AttendanceStatus.absent;
+          if (st == AttendanceStatus.present) {
+            presentCount++;
+          } else {
+            absentCount++;
+          }
+        }
+      }
+      showSessionDoneBanner(
+        context,
+        present: presentCount,
+        absent: absentCount,
+      );
       if (context.canPop()) {
         context.pop(true);
       } else {

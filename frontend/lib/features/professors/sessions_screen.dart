@@ -11,7 +11,6 @@ import '../../providers/data_sync_provider.dart';
 import '../../services/attendance_service.dart';
 import '../../services/course_service.dart';
 import '../../widgets/async_view.dart';
-import '../../widgets/common_widgets.dart';
 
 class SessionsScreen extends StatefulWidget {
   const SessionsScreen({super.key});
@@ -49,10 +48,15 @@ class _SessionsScreenState extends State<SessionsScreen>
     );
   }
 
-  void _refresh() => setState(() => _future = _load());
+  void _refresh() => setState(() {
+        _future = _load();
+      });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     return Column(
       children: [
         Padding(
@@ -105,12 +109,18 @@ class _SessionsScreenState extends State<SessionsScreen>
         ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () async => _refresh(),
+            onRefresh: () async {
+              _refresh();
+              await _future;
+            },
             child: AsyncView<List<AttendanceSession>>(
               future: _future,
               onRetry: _refresh,
               loadingLabel: 'Chargement des séances…',
-              builder: (context, sessions) {
+              builder: (context, rawSessions) {
+                final sessions = rawSessions
+                    .where((s) => s.status != SessionStatus.cancelled)
+                    .toList();
                 if (sessions.isEmpty) {
                   return ListView(
                     children: const [
@@ -124,47 +134,141 @@ class _SessionsScreenState extends State<SessionsScreen>
                     ],
                   );
                 }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 156),
-                  itemCount: sessions.length,
-                  itemBuilder: (context, index) {
-                    final session = sessions[index];
-                    return Card(
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.event_outlined,
-                          color: sessionStatusColor(session.status),
+                return ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 116),
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: scheme.outlineVariant),
                         ),
-                        title: Text(
-                          session.courseName,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Column(
                           children: [
-                            const SizedBox(height: 2),
-                            Text(
-                              '${Formatters.date(session.sessionDate)} · '
-                              '${Formatters.time(session.startTime)}',
-                            ),
-                            const SizedBox(height: 6),
-                            StatusBadge(
-                              label: sessionStatusLabel(session.status),
-                              color: sessionStatusColor(session.status),
-                            ),
+                            for (var i = 0; i < sessions.length; i++) ...[
+                              () {
+                                final session = sessions[i];
+                                final isClosed =
+                                    session.status == SessionStatus.closed;
+                                final isActive =
+                                    session.status == SessionStatus.active;
+                                final badgeBg = isClosed
+                                    ? (isDark
+                                        ? const Color(0x2422C55E)
+                                        : const Color(0xFFF0FDF4))
+                                    : isActive
+                                        ? (isDark
+                                            ? const Color(0x24F97316)
+                                            : const Color(0xFFFFF7ED))
+                                        : scheme.surfaceContainer;
+                                final badgeFg = isClosed
+                                    ? (isDark
+                                        ? const Color(0xFF86EFAC)
+                                        : const Color(0xFF166534))
+                                    : isActive
+                                        ? (isDark
+                                            ? const Color(0xFFFDBA74)
+                                            : const Color(0xFF9A3412))
+                                        : scheme.onSurfaceVariant;
+                                return Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: () async {
+                                      await context.push<bool>(
+                                        '/professor/sessions/${session.id}',
+                                      );
+                                      if (mounted) _refresh();
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 15,
+                                        vertical: 13,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  session.courseName,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    letterSpacing: -0.15,
+                                                    color: scheme.onSurface,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  '${Formatters.date(session.sessionDate)} · '
+                                                  '${Formatters.time(session.startTime)}',
+                                                  style: TextStyle(
+                                                    fontSize: 12.2,
+                                                    color:
+                                                        scheme.onSurfaceVariant,
+                                                    fontFeatures: const [
+                                                      FontFeature
+                                                          .tabularFigures(),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: badgeBg,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              sessionStatusLabel(
+                                                session.status,
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: 11.2,
+                                                fontWeight: FontWeight.w500,
+                                                color: badgeFg,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Icon(
+                                            Icons.chevron_right_rounded,
+                                            size: 18,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }(),
+                              if (i < sessions.length - 1)
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: scheme.outlineVariant,
+                                ),
+                            ],
                           ],
                         ),
-                        isThreeLine: true,
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () async {
-                          await context.push<bool>(
-                            '/professor/sessions/${session.id}',
-                          );
-                          if (mounted) _refresh();
-                        },
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 );
               },
             ),

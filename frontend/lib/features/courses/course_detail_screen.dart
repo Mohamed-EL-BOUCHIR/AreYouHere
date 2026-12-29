@@ -67,7 +67,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     );
   }
 
-  void _refresh() => setState(() => _future = _load());
+  void _refresh() => setState(() {
+        _future = _load();
+      });
 
   Future<void> _delete() async {
     final confirmed = await showConfirmDialog(
@@ -117,7 +119,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async => _refresh(),
+        onRefresh: () async {
+          _refresh();
+          await _future;
+        },
         child: AsyncView<_CourseDetailBundle>(
           future: _future,
           onRetry: _refresh,
@@ -130,6 +135,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                     : null) ??
                 'Non assignée';
             return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
               children: [
                 AppCard(

@@ -9,7 +9,6 @@ import '../../providers/auth_provider.dart';
 import '../../providers/data_sync_provider.dart';
 import '../../services/course_service.dart';
 import '../../widgets/async_view.dart';
-import '../../widgets/common_widgets.dart';
 
 class CoursesScreen extends StatefulWidget {
   const CoursesScreen({super.key});
@@ -59,7 +58,9 @@ class _CoursesScreenState extends State<CoursesScreen> with AutoRefreshMixin {
     return service.myCourses();
   }
 
-  void _refresh() => setState(() => _future = _load());
+  void _refresh() => setState(() {
+        _future = _load();
+      });
 
   String get _detailPath {
     final prefix =
@@ -70,6 +71,7 @@ class _CoursesScreenState extends State<CoursesScreen> with AutoRefreshMixin {
   @override
   Widget build(BuildContext context) {
     final role = context.watch<AuthProvider>().user?.role;
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         if (role == Role.admin)
@@ -145,7 +147,10 @@ class _CoursesScreenState extends State<CoursesScreen> with AutoRefreshMixin {
           ),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: () async => _refresh(),
+            onRefresh: () async {
+              _refresh();
+              await _future;
+            },
             child: AsyncView<List<Course>>(
               future: _future,
               onRetry: _refresh,
@@ -166,58 +171,132 @@ class _CoursesScreenState extends State<CoursesScreen> with AutoRefreshMixin {
                     ],
                   );
                 }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
-                  itemCount: courses.length,
-                  itemBuilder: (context, index) {
-                    final course = courses[index];
-                    final details = <String>[
-                      if (course.academicGroupName != null)
-                        'Filière : ${course.academicGroupName}',
-                      if (course.professorName != null && role == Role.admin)
-                        'Prof. ${course.professorName}',
-                    ];
-                    return Card(
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          child: Text(
-                            course.code.isEmpty
-                                ? '?'
-                                : course.code.substring(0, 1),
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
+                return ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: scheme.outlineVariant),
                         ),
-                        title: Text(
-                          '${course.code} · ${course.name}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Column(
                           children: [
-                            if (details.isNotEmpty) ...[
-                              const SizedBox(height: 3),
-                              Text(details.join(' • ')),
+                            for (var i = 0; i < courses.length; i++) ...[
+                              () {
+                                final course = courses[i];
+                                final details = <String>[
+                                  course.code,
+                                  if (course.academicGroupName != null)
+                                    course.academicGroupName!,
+                                  if (course.professorName != null &&
+                                      role == Role.admin)
+                                    'Prof. ${course.professorName}',
+                                ];
+                                return Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: () async {
+                                      final changed = await context.push<bool>(
+                                        '$_detailPath/${course.id}',
+                                      );
+                                      if (changed == true && mounted) {
+                                        _refresh();
+                                      }
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 15,
+                                        vertical: 14,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  course.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    letterSpacing: -0.15,
+                                                    color: scheme.onSurface,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  details.join(' · '),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12.2,
+                                                    color:
+                                                        scheme.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: course.isActive
+                                                  ? scheme.surfaceContainer
+                                                  : scheme
+                                                      .surfaceContainerHighest,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              course.isActive
+                                                  ? 'Actif'
+                                                  : 'Inactif',
+                                              style: TextStyle(
+                                                fontSize: 11.2,
+                                                fontWeight: FontWeight.w500,
+                                                color: course.isActive
+                                                    ? scheme.onSurface
+                                                    : scheme.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Icon(
+                                            Icons.chevron_right_rounded,
+                                            size: 18,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }(),
+                              if (i < courses.length - 1)
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: scheme.outlineVariant,
+                                ),
                             ],
-                            const SizedBox(height: 6),
-                            StatusBadge(
-                              label: course.isActive ? 'Actif' : 'Inactif',
-                              color: course.isActive
-                                  ? const Color(0xFF2E7D32)
-                                  : const Color(0xFF757575),
-                            ),
                           ],
                         ),
-                        isThreeLine: details.isNotEmpty,
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () async {
-                          final changed = await context.push<bool>(
-                            '$_detailPath/${course.id}',
-                          );
-                          if (changed == true && mounted) _refresh();
-                        },
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 );
               },
             ),

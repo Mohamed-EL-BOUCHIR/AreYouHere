@@ -72,6 +72,16 @@ class AttendanceService {
     return AttendanceSession.fromJson(data);
   }
 
+  Future<AttendanceSession> cancelSession(int sessionId) async {
+    final data = await apiClient.post(ApiEndpoints.cancelSession(sessionId))
+        as Map<String, dynamic>;
+    return AttendanceSession.fromJson(data);
+  }
+
+  Future<void> deleteSession(int sessionId) async {
+    await apiClient.delete(ApiEndpoints.attendanceSession(sessionId));
+  }
+
   Future<AttendanceRecord> markAttendance({
     required int sessionId,
     required int studentId,

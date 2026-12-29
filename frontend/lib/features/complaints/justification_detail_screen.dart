@@ -60,7 +60,9 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen>
     return loaded;
   }
 
-  void _refresh() => setState(() => _future = _load());
+  void _refresh() => setState(() {
+        _future = _load();
+      });
 
   Future<void> _openDocument(Justification item) async {
     setState(() => _openingDocument = true);
@@ -144,7 +146,10 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen>
     return Scaffold(
       appBar: AppBar(title: const Text('Réclamation')),
       body: RefreshIndicator(
-        onRefresh: () async => _refresh(),
+        onRefresh: () async {
+          _refresh();
+          await _future;
+        },
         child: AsyncView<Justification>(
           future: _future,
           onRetry: _refresh,
@@ -158,6 +163,7 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen>
             final canReview = role == Role.professor &&
                 item.status == JustificationStatus.pending;
             return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 156),
               children: [
                 AppCard(
@@ -317,72 +323,96 @@ class _JustificationDetailScreenState extends State<JustificationDetailScreen>
                           ),
                         ),
                         const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: _submittingStatus != null
-                                    ? null
-                                    : () => _submitDecision(
-                                          JustificationStatus.approved,
-                                        ),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFF2E7D32),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 14,
+                        Builder(
+                          builder: (context) {
+                            final isDark = Theme.of(context).brightness ==
+                                Brightness.dark;
+                            final approveColor = isDark
+                                ? const Color(0xFF4ADE80)
+                                : const Color(0xFF15803D);
+                            final rejectColor = isDark
+                                ? const Color(0xFFF87171)
+                                : const Color(0xFFB91C1C);
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: _submittingStatus != null
+                                        ? null
+                                        : () => _submitDecision(
+                                              JustificationStatus.rejected,
+                                            ),
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: Colors.transparent,
+                                      foregroundColor: rejectColor,
+                                      side: BorderSide(color: rejectColor),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 13,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    icon: _submittingStatus ==
+                                            JustificationStatus.rejected
+                                        ? SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: rejectColor,
+                                            ),
+                                          )
+                                        : const Icon(Icons.close, size: 17),
+                                    label: const Text(
+                                      'Rejeter',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                icon: _submittingStatus ==
-                                        JustificationStatus.approved
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Icon(Icons.check),
-                                label: const Text(
-                                  'Approuver',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: _submittingStatus != null
-                                    ? null
-                                    : () => _submitDecision(
-                                          JustificationStatus.rejected,
-                                        ),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFFC62828),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 14,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: _submittingStatus != null
+                                        ? null
+                                        : () => _submitDecision(
+                                              JustificationStatus.approved,
+                                            ),
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: Colors.transparent,
+                                      foregroundColor: approveColor,
+                                      side: BorderSide(color: approveColor),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 13,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    icon: _submittingStatus ==
+                                            JustificationStatus.approved
+                                        ? SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: approveColor,
+                                            ),
+                                          )
+                                        : const Icon(Icons.check, size: 17),
+                                    label: const Text(
+                                      'Approuver',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                icon: _submittingStatus ==
-                                        JustificationStatus.rejected
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Icon(Icons.close),
-                                label: const Text(
-                                  'Rejeter',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
-                          ],
+                              ],
+                            );
+                          },
                         ),
                       ],
                     ),

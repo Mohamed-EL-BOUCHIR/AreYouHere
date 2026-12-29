@@ -33,6 +33,7 @@ class ApiEndpoints {
   static String sessionVideo(int id) => 'attendance/sessions/$id/video';
   static String startSession(int id) => 'attendance/sessions/$id/start';
   static String closeSession(int id) => 'attendance/sessions/$id/close';
+  static String cancelSession(int id) => 'attendance/sessions/$id/cancel';
   static String sessionRecords(int id) => 'attendance/sessions/$id/records';
   static const String attendanceRecords = 'attendance/records';
   static String attendanceRecord(int id) => 'attendance/records/$id';

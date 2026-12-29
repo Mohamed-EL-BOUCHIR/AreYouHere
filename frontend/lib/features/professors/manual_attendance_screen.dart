@@ -9,6 +9,7 @@ import '../../services/attendance_service.dart';
 import '../../services/course_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
+import '../../widgets/dashboard_candy.dart';
 
 class _RollCallBundle {
   final AttendanceSession session;
@@ -94,7 +95,19 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
       }
       await service.closeSession(widget.sessionId);
       if (!mounted) return;
-      showAppMessage(context, 'Présences enregistrées et séance clôturée.');
+      final presentCount = bundle.students
+          .where(
+            (s) =>
+                (_statuses[s.id] ?? AttendanceStatus.present) ==
+                AttendanceStatus.present,
+          )
+          .length;
+      final absentCount = bundle.students.length - presentCount;
+      showSessionDoneBanner(
+        context,
+        present: presentCount,
+        absent: absentCount,
+      );
       if (context.canPop()) {
         context.pop(true);
       } else {
@@ -115,7 +128,9 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
       appBar: AppBar(title: const Text('Appel manuel')),
       body: AsyncView<_RollCallBundle>(
         future: _future,
-        onRetry: () => setState(() => _future = _load()),
+        onRetry: () => setState(() {
+          _future = _load();
+        }),
         loadingLabel: 'Chargement de la liste…',
         builder: (context, bundle) {
           final absentCount = bundle.students
@@ -144,11 +159,34 @@ class _ManualAttendanceScreenState extends State<ManualAttendanceScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Appuyez sur un étudiant pour basculer Présent / Absent.',
+                        bundle.session.hasVideo
+                            ? 'Résultats de l’analyse vidéo IA chargés. Vérifiez les statuts puis terminez.'
+                            : 'Appuyez sur un étudiant pour basculer Présent / Absent.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
                       ),
+                      if (bundle.session.hasVideo) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.videocam_outlined,
+                              size: 14,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Analyse vidéo IA utilisée pour cette séance',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       Row(
                         children: [

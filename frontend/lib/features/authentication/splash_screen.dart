@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/app_logo.dart';
 
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
@@ -10,50 +11,51 @@ class SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF09090B) : const Color(0xFFFAFAFA);
+    final text = isDark ? const Color(0xFFFAFAFA) : const Color(0xFF0E1525);
+    final muted = isDark ? const Color(0xFFA1A1AA) : const Color(0xFF64748B);
 
     return Scaffold(
+      backgroundColor: bg,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Image.asset(
-                'assets/logo.png',
-                height: 84,
-                width: 84,
-                fit: BoxFit.contain,
-                errorBuilder: (ctx, err, stack) => Icon(
-                  Icons.how_to_reg_rounded,
-                  size: 64,
-                  color: scheme.primary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
+            const AppLogo(size: 56),
+            const SizedBox(height: 18),
             Text(
               AppConfig.appName,
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.6,
+                color: text,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
               'Vérification de la session…',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: TextStyle(fontSize: 13.5, color: muted),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 24),
             if (auth.status == AuthStatus.initial ||
                 auth.status == AuthStatus.loading)
-              const CircularProgressIndicator()
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: text,
+                ),
+              )
             else if (auth.sessionMessage != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: Text(
                   auth.sessionMessage!,
                   textAlign: TextAlign.center,
+                  style: TextStyle(color: muted, fontSize: 13),
                 ),
               ),
           ],

@@ -138,6 +138,7 @@ class AttendanceSession {
   final DateTime? closedAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  final bool hasVideo;
   final List<AttendanceRecord> records;
 
   const AttendanceSession({
@@ -153,6 +154,7 @@ class AttendanceSession {
     this.closedAt,
     this.createdAt,
     this.updatedAt,
+    this.hasVideo = false,
     this.records = const [],
   });
 
@@ -171,6 +173,7 @@ class AttendanceSession {
       closedAt: _parseDate(json['closed_at']),
       createdAt: _parseDate(json['created_at']),
       updatedAt: _parseDate(json['updated_at']),
+      hasVideo: json['has_video'] as bool? ?? false,
       records: rawRecords is List
           ? rawRecords
               .map((item) => AttendanceRecord.fromJson(item as Map<String, dynamic>))

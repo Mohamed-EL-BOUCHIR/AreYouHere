@@ -30,7 +30,9 @@ class _GroupsScreenState extends State<GroupsScreen> with AutoRefreshMixin {
   void onDataSync() => _reload();
 
   void _reload() {
-    setState(() => _future = context.read<AdminService>().listGroups());
+    setState(() {
+      _future = context.read<AdminService>().listGroups();
+    });
   }
 
   Future<void> _showGroupDialog({AcademicGroup? group}) async {
@@ -162,6 +164,7 @@ class _GroupsScreenState extends State<GroupsScreen> with AutoRefreshMixin {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         Padding(
@@ -211,58 +214,127 @@ class _GroupsScreenState extends State<GroupsScreen> with AutoRefreshMixin {
                     ],
                   );
                 }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 148),
-                  itemCount: groups.length,
-                  itemBuilder: (context, index) {
-                    final group = groups[index];
-                    return Card(
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.groups_outlined),
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 116),
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: scheme.outlineVariant),
                         ),
-                        title: Text(
-                          group.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: group.description == null ||
-                                group.description!.trim().isEmpty
-                            ? null
-                            : Text(group.description!),
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (value) {
-                            if (value == 'edit') {
-                              _showGroupDialog(group: group);
-                            } else if (value == 'delete') {
-                              _deleteGroup(group);
-                            }
-                          },
-                          itemBuilder: (context) => const [
-                            PopupMenuItem(
-                              value: 'edit',
-                              child: ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: Icon(Icons.edit_outlined),
-                                title: Text('Modifier'),
-                              ),
-                            ),
-                            PopupMenuItem(
-                              value: 'delete',
-                              child: ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: Icon(Icons.delete_outline),
-                                title: Text('Supprimer'),
-                              ),
-                            ),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < groups.length; i++) ...[
+                              () {
+                                final group = groups[i];
+                                final hasDesc = group.description != null &&
+                                    group.description!.trim().isNotEmpty;
+                                return Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: () async {
+                                      await context
+                                          .push('/admin/groups/${group.id}');
+                                      if (mounted) _reload();
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        15,
+                                        13,
+                                        6,
+                                        13,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  group.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    letterSpacing: -0.15,
+                                                    color: scheme.onSurface,
+                                                  ),
+                                                ),
+                                                if (hasDesc) ...[
+                                                  const SizedBox(height: 3),
+                                                  Text(
+                                                    group.description!,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 12.2,
+                                                      color: scheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                          PopupMenuButton<String>(
+                                            iconSize: 19,
+                                            onSelected: (value) {
+                                              if (value == 'edit') {
+                                                _showGroupDialog(group: group);
+                                              } else if (value == 'delete') {
+                                                _deleteGroup(group);
+                                              }
+                                            },
+                                            itemBuilder: (context) => const [
+                                              PopupMenuItem(
+                                                value: 'edit',
+                                                child: ListTile(
+                                                  contentPadding:
+                                                      EdgeInsets.zero,
+                                                  leading: Icon(
+                                                    Icons.edit_outlined,
+                                                  ),
+                                                  title: Text('Modifier'),
+                                                ),
+                                              ),
+                                              PopupMenuItem(
+                                                value: 'delete',
+                                                child: ListTile(
+                                                  contentPadding:
+                                                      EdgeInsets.zero,
+                                                  leading: Icon(
+                                                    Icons.delete_outline,
+                                                  ),
+                                                  title: Text('Supprimer'),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }(),
+                              if (i < groups.length - 1)
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: scheme.outlineVariant,
+                                ),
+                            ],
                           ],
                         ),
-                        onTap: () async {
-                          await context.push('/admin/groups/${group.id}');
-                          if (mounted) _reload();
-                        },
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 );
               },
             ),

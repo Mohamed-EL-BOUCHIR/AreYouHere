@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-29
+- Branch `feat/login-ui-minimal` (uncommitted): removed duplicate `Notifications` tab from the Student bottom bar (`router.dart`; still accessible via the top-right bell icon).
+- In `StudentAttendanceScreen`, absences that already have a submitted réclamation now show a clickable status row (`Réclamation · En attente/Approuvée/Rejetée`) opening `/student/complaints/<id>` instead of `Réclamer`.
+- Made student justification description/comment optional in both backend (`schemas/justification.py`, `routers/justifications.py`) and Flutter (`JustificationCreateScreen`).
+- Fixed pull-to-refresh across all screens (`onRefresh` awaits `_future`, `AlwaysScrollableScrollPhysics`), eliminated all remaining `setState(() => _future = ...)` bugs, and updated `LoginScreen` email placeholder to `prenom.nom@uca.ac.ma`.
+- Added `AttendanceRingCard` + `showSessionDoneBanner`, fixed `AppLogo` stroke width, aligned orbital dot in `OnboardingScreen`, regenerated all 11 monochrome launcher icons, added 3-slide `OnboardingScreen` (3-tap logo trigger on `LoginScreen`), drifting dot grid behind `LoginScreen`, minimal monochrome theme across Admin/Student/Professor screens, `DELETE /api/v1/attendance/sessions/{session_id}`, and `hasVideo` resume flow.
+
 ## 2026-12-24
 - Removed stray `frontend/.venv/` directory and added Python virtual-env/cache ignores (`.venv/`, `__pycache__/`, `*.py[cod]`, `.pytest_cache/`) to the root `.gitignore`.
 - Increased bottom scroll clearance (`148px` to `156px`) across all list, dashboard, detail, and form screens so content and submit buttons clear the floating bottom toolbar (and professor FAB), and confirmed/displayed view-only réclamation access for `ADMIN` (no approve/reject controls in UI and `403` enforced on `PATCH /justifications/{id}/review`).

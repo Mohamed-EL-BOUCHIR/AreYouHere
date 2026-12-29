@@ -233,7 +233,6 @@ class _QuickSessionSheetState extends State<_QuickSessionSheet> {
                     icon: Icons.videocam_outlined,
                     title: 'Vidéo (IA)',
                     subtitle: 'Auto + sauvegardée',
-                    accent: scheme.primary,
                     loading: _submitting,
                     onTap: () => _startWithMode(useVideo: true),
                   ),
@@ -244,7 +243,6 @@ class _QuickSessionSheetState extends State<_QuickSessionSheet> {
                     icon: Icons.checklist_outlined,
                     title: 'Manuelle',
                     subtitle: 'Appel rapide',
-                    accent: scheme.secondary,
                     loading: _submitting,
                     onTap: () => _startWithMode(useVideo: false),
                   ),
@@ -262,7 +260,6 @@ class _ModeCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final Color accent;
   final bool loading;
   final VoidCallback onTap;
 
@@ -270,7 +267,6 @@ class _ModeCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.accent,
     required this.loading,
     required this.onTap,
   });
@@ -279,26 +275,26 @@ class _ModeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: accent.withValues(alpha: 0.10),
-      borderRadius: BorderRadius.circular(18),
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(14),
         onTap: loading ? null : onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: accent.withValues(alpha: 0.35)),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: accent, size: 28),
+              Icon(icon, color: scheme.onSurface, size: 22),
               const SizedBox(height: 10),
               Text(
                 title,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: scheme.onSurface,
                     ),
               ),

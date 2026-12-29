@@ -10,6 +10,7 @@ import '../../services/attendance_service.dart';
 import '../../services/course_service.dart';
 import '../../widgets/async_view.dart';
 import '../../widgets/common_widgets.dart';
+import 'package:go_router/go_router.dart';
 
 class _SessionDetailBundle {
   final AttendanceSession session;
@@ -206,6 +207,25 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                     label: const Text('Démarrer la séance'),
                   ),
                 if (session.status == SessionStatus.active) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _working
+                          ? null
+                          : () async {
+                              final changed = await context.push<bool>(
+                                '/professor/sessions/${widget.sessionId}/voice-roll-call',
+                              );
+
+                              if (changed == true && mounted) {
+                                _refresh();
+                              }
+                            },
+                      icon: const Icon(Icons.record_voice_over),
+                      label: const Text('Démarrer l’appel vocal'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(

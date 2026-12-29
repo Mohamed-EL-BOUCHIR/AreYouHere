@@ -20,6 +20,8 @@ import '../features/professors/professor_home_screen.dart';
 import '../features/professors/session_detail_screen.dart';
 import '../features/professors/session_form_screen.dart';
 import '../features/professors/sessions_screen.dart';
+import '../features/professors/speech_test_screen.dart';
+import '../features/professors/voice_roll_call_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/student/student_attendance_screen.dart';
 import '../features/student/student_home_screen.dart';
@@ -52,26 +54,27 @@ GoRouter createRouter(AuthProvider authProvider) {
       return null;
     },
     routes: [
-      GoRoute(
-        path: '/',
-        builder: (context, state) => const SplashScreen(),
-      ),
-      GoRoute(
-        path: '/login',
-        builder: (context, state) => const LoginScreen(),
-      ),
+      GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/profile',
         builder: (context, state) => const ProfileScreen(),
       ),
       GoRoute(
         path: '/notifications',
-        builder: (context, state) => const NotificationsScreen(standalone: true),
+        builder: (context, state) =>
+            const NotificationsScreen(standalone: true),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => RoleShell(
           navigationShell: navigationShell,
-          titles: const ['Étudiant', 'Cours', 'Mes présences', 'Réclamations', 'Notifications'],
+          titles: const [
+            'Étudiant',
+            'Cours',
+            'Mes présences',
+            'Réclamations',
+            'Notifications',
+          ],
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
@@ -212,6 +215,12 @@ GoRouter createRouter(AuthProvider authProvider) {
               GoRoute(
                 path: '/professor',
                 builder: (context, state) => const ProfessorHomeScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'speech-test',
+                    builder: (context, state) => const SpeechTestScreen(),
+                  ),
+                ],
               ),
             ],
           ),
@@ -245,26 +254,34 @@ GoRouter createRouter(AuthProvider authProvider) {
               ),
             ],
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/professor/sessions',
-                builder: (context, state) => const SessionsScreen(),
-                routes: [
-                  GoRoute(
-                    path: 'new',
-                    builder: (context, state) => const SessionFormScreen(),
-                  ),
-                  GoRoute(
-                    path: ':id',
-                    builder: (context, state) => SessionDetailScreen(
-                      sessionId: int.parse(state.pathParameters['id']!),
+                      StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/professor/sessions',
+                  builder: (context, state) => const SessionsScreen(),
+                  routes: [
+                    GoRoute(
+                      path: 'new',
+                      builder: (context, state) => const SessionFormScreen(),
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                    GoRoute(
+                      path: ':id',
+                      builder: (context, state) => SessionDetailScreen(
+                        sessionId: int.parse(state.pathParameters['id']!),
+                      ),
+                      routes: [
+                        GoRoute(
+                          path: 'voice-roll-call',
+                          builder: (context, state) => VoiceRollCallScreen(
+                            sessionId: int.parse(state.pathParameters['id']!),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           StatefulShellBranch(
             routes: [
               GoRoute(

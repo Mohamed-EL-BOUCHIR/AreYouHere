@@ -187,6 +187,12 @@ class _ProfessorHomeScreenState extends State<ProfessorHomeScreen> {
                           icon: const Icon(Icons.description_outlined),
                           label: const Text('Réclamations'),
                         ),
+                         // Nouveau bouton de test de reconnaissance vocale
+                        OutlinedButton.icon(
+                          onPressed: () => context.push('/professor/speech-test'),
+                          icon: const Icon(Icons.mic),
+                          label: const Text('Test vocal'),
+                        ),
                       ],
                     ),
                   ],
